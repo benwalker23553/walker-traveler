@@ -1589,7 +1589,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-11-30 09:30';
+  const APP_BUILD = '2026-11-30 09:40';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3307,7 +3307,17 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     const w = W.isSetupStep(j, i) ? CNC_AUTO.setup : cncStack(j) ? CNC_AUTO.stackRun : CNC_AUTO.run; return !w || person(w) ? { who: w, setup: W.isSetupStep(j, i) } : null; }
   const cncAutoOn = (x) => !!x && (x.auto === true || (x.auto !== false && (!x.who || x.who === CNC_AUTO.setup || x.who === CNC_AUTO.run)));
   let cncAutoT = 0, cncAutoBusy = false;
-  setInterval(() => { cncAuto(); partAuto(); }, 20000);
+  setInterval(() => { cncAuto(); partAuto(); areaAuto(); }, 20000);
+  // Metal-shop travelers: when the parts reach welding, paint or glue, they go on that area's priority list for its people automatically (Ben, Nov 30). A manual Assign wins.
+  const AREA_AUTO = { weld: ['eliseo', 'ariel'], powder: ['esteban', 'bulmero'], glue: ['luisherrera'] };
+  let areaAutoT = 0, areaAutoBusy = false;
+  function areaAuto() { if (areaAutoBusy || !ui.user || ui.tv || store.mode !== 'shared' || !store.plan || !jobs().length || Date.now() - areaAutoT < 4000) return; areaAutoT = Date.now();
+    const want = {}; jobs().forEach((j) => { if (j.st === 'complete' || !j.ops.some((o) => W.sideOf(o.station) === 'metal')) return;
+      Object.keys(AREA_AUTO).forEach((st) => { const here = j.ops.some((o) => o.station === st && ['pending', 'done', 'skipped'].indexOf(o.st) < 0) || j.lots.some((l) => l.to === st && (l.st === 'transit' || l.st === 'delivered'));
+        if (!here) return; const P = planOf(st); if (P.items.some((y) => !y.done && y.k === 'j' && y.ref === j.id)) return; const ppl = AREA_AUTO[st].filter((x) => person(x)); if (!ppl.length) return; (want[st] = want[st] || []).push({ id: j.id, ppl }); }); });
+    const lanes = Object.keys(want); if (!lanes.length) return; areaAutoBusy = true;
+    Promise.all(lanes.map((st) => Promise.resolve(savePlan(st, (p) => { want[st].forEach((w) => { if (p.items.some((y) => !y.done && y.k === 'j' && y.ref === w.id)) return;
+      p.items.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), k: 'j', ref: w.id, fl: '', snap: null, add: { by: 'auto', at: Date.now() }, done: null, who: w.ppl[0], crew: w.ppl.slice(1), auto: true, why: 'Parts arrived at ' + W.station(st).name }); }); }, false)).catch(() => {}))).then(() => { areaAutoBusy = false; }); }
   function cncAuto() { if (cncAutoBusy || !ui.user || ui.tv || store.mode !== 'shared' || !store.plan || !jobs().length || Date.now() - cncAutoT < 4000) return; cncAutoT = Date.now();
     const P = planOf('cnc'), ch = {}; jobs().forEach((j) => { const w = cncWant(j); if (!w) return; const x = P.items.find((y) => !y.done && y.k === 'j' && y.ref === j.id);
       if (!x ? !!w.who : cncAutoOn(x) && ((x.who || '') !== w.who || x.auto !== true)) ch[j.id] = w; });
