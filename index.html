@@ -1589,7 +1589,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-11-30 13:15';
+  const APP_BUILD = '2026-11-30 13:30';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3190,7 +3190,12 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
         const dwOpen = ui.pkDw === k, hasDw = !!pkDrawing(l.pn);
         return '<tr><td class="mono"><b>' + esc(l.pn || '') + '</b><br>' + (hasDw ? '<button class="btn sm" data-a="pkDw" data-v="' + k + '">📄 ' + (dwOpen ? 'Hide drawing' : 'Drawing') + '</button>' : '<span class="small muted">no drawing</span>') + '</td><td>' + esc(l.d || '') + (l.kit ? '<br><span class="small muted">No traveler — parts come out by the Sage bill of materials</span>' : '') + '</td><td>' + esc(l.qty) + '</td><td>' + esc(l.shipped) + '</td><td>' + esc(l.packed) + '</td><td><b>' + L + '</b></td><td' + (Number(l.stock) < L ? ' style="color:var(--bad);font-weight:700"' : '') + '>' + esc(l.stock) + '</td><td>' +
           (L > 0 ? (ui.user ? '<div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm primary" data-a="bsOpen" data-v="' + k + '" data-n="' + L + '">🛠 Build sheet</button><button class="btn sm" data-a="pkLine" data-v="' + k + '" data-n="' + L + '">✓ Packed all ' + L + '</button><input id="pk-n-' + esc(o.so) + '-' + l.line + '" type="number" min="1" max="' + L + '" inputmode="numeric" placeholder="#" style="width:70px"><button class="btn sm" data-a="pkLine" data-v="' + k + '">✓ Packed</button></div>' : '<span class="small muted">Sign in</span>') : '<span class="pill ok">Done</span>') + '</td></tr>' + (dwOpen ? '<tr><td colspan="8">' + pkDrawingHtml(l.pn) + '</td></tr>' : ''); }).join('') + '</tbody></table></div>';
-      return c + '</div>'; }).join('') + (R.length > 60 && !ui.pkMore ? '<button class="btn" data-a="pkMore">Show all ' + R.length + '</button>' : '') + (!R.length ? '<div class="empty">No open sales orders match.</div>' : '');
+      return c + '</div>'; }).join('') + (R.length > 60 && !ui.pkMore ? '<button class="btn" data-a="pkMore">Show all ' + R.length + '</button>' : '') + (!R.length ? (() => { const q = String(ui.pkQ || '').trim().toUpperCase().replace(/\s+/g, ''); if (q.length < 3) return '<div class="empty">No open sales orders match.</div>';
+        // OEM / final-assembly orders are not on the packing list: point straight at their final assembly traveler
+        const F = (store.logs.final || []).filter((r) => [r.so, r.po, r.t, r.pn].some((v) => v && String(v).toUpperCase().replace(/\s+/g, '') === q)).slice(0, 5);
+        if (!F.length) return '<div class="empty">No open sales orders match.</div>';
+        return '<div class="banner info"><div><b>' + esc(ui.pkQ) + ' is packed on its Final Assembly Traveler</b>, not on this list.</div></div>' + F.map((r) => { const lj = store.jobs['so-' + r.t];
+          return '<div class="banner ' + (r.s === 'O' || (lj && lj.st !== 'complete') ? 'ok' : 'warn') + '"><div><b>F.A.T. #' + esc(r.t) + '</b> · <span class="mono">' + esc(r.pn) + '</span> × ' + esc(r.q) + (r.so ? ' · SO ' + esc(r.so) : '') + (r.po ? ' · PO ' + esc(r.po) : '') + '<br><span class="small">' + (lj ? (lj.st === 'complete' ? 'Complete on the tablet' : 'Live on the tablet') : r.s === 'O' ? 'Open — tap to go live and pack it' : 'Closed on the log — ask a supervisor to reopen it') + '</span></div>' + (lj ? '<button class="btn primary go" data-open="' + esc(lj.id) + '">Open traveler</button>' : '<button class="btn primary go" data-paper="' + esc(r.t) + '" data-floor="final">Open traveler</button>') + '</div>'; }).join(''); })() : '');
     return h;
   }
   function renderXl() {
