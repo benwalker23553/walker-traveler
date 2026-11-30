@@ -1589,7 +1589,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-11-30 09:05';
+  const APP_BUILD = '2026-11-30 09:15';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3620,7 +3620,11 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     }
     if (active && !holds.length && !op.paused && ['setup', 'first_piece', 'running'].indexOf(op.st) >= 0) sec += M('pause', 'Pause', 'sm');
     if (!holds.length && !op.paused && ['first_piece', 'authorized', 'running'].indexOf(op.st) >= 0) sec += M('scrap', 'Log bad parts', 'sm');
-    if (!holds.length && ['ready', 'setup', 'setup_done', 'first_piece', 'fp_wait', 'authorized', 'running'].indexOf(op.st) >= 0) sec += M('rawMat', '🧰 Pull raw material', 'sm') + M('extra', '+ Made extra', 'sm') + M('fromStock', '📦 Finished parts from stock', 'sm');
+    if (!holds.length && ['ready', 'setup', 'setup_done', 'first_piece', 'fp_wait', 'authorized', 'running'].indexOf(op.st) >= 0) { const firstStep = i === 0 || j.ops.slice(0, i).every((o) => o.paper || o.st === 'skipped'), metalSide = ['metal', 'cnc'].indexOf(W.station(op.station).floor) >= 0 || W.sideOf(op.station) === 'metal';
+      // Raw material: first steps on the metal side (where sheet / tube / bar is pulled). Finished parts from stock: final assembly; elsewhere rare, so supervisors only.
+      if (firstStep && metalSide) sec += M('rawMat', '🧰 Pull raw material', 'sm');
+      sec += M('extra', '+ Made extra', 'sm');
+      if (FA) sec += M('fromStock', '📦 Pull finished parts from stock', 'sm'); else if (ui.user && W.isApprover(ui.user)) sec += M('fromStock', '📦 Parts already made (in stock)', 'sm'); }
     if (active) sec += M('hold', 'Raise hold', 'sm');
     if (op.st !== 'pending' && i > 0) j.lots.filter((l) => l.from === i - 1 && (l.st === 'transit' || l.st === 'delivered')).forEach((l) => { sec += '<button class="btn sm" data-m="receive" data-job="' + id + '" data-lot="' + esc(l.id) + '">Receive ' + esc(l.id) + ' · ' + l.qty + ' pcs</button>'; });
     if (['ready', 'setup', 'setup_done'].indexOf(op.st) >= 0 && !holds.length) sec += M('skip', '⤼ Skip this step', 'sm');
