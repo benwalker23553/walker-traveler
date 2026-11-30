@@ -1589,7 +1589,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-11-30 18:10';
+  const APP_BUILD = '2026-11-30 18:40';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3207,12 +3207,14 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     return '<div class="panel" style="border-color:var(--warn)"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2>🛠 Built on the floor</h2>' + (ui.user ? '<button class="btn primary go" data-m="addStep"' + d + '>＋ Add the next step</button>' : '') + '</div><p class="small">No master traveler for <b class="mono">' + esc(j.pn) + '</b> yet, so this one is written as the work is done. Add each step when you do it and take photos. <b>Next time this part runs, these steps come up by themselves.</b> ' + rt.ops.length + ' step' + (rt.ops.length === 1 ? '' : 's') + ' so far' + (rt.by ? ' · started by ' + esc(nm(rt.by)) : '') + '.</p>' +
       (ph.length ? '<div class="small"><b>Photos of this step from before:</b></div><div class="row" style="gap:6px;flex-wrap:wrap">' + ph.map((x) => '<button class="jn-img" data-a="jnView" data-src="' + esc(x.path) + '" style="width:96px;height:96px;padding:0;border:1px solid var(--line);border-radius:6px;overflow:hidden"><img src="' + esc(x.path) + '" alt="Step photo by ' + esc(nm(x.by)) + '" style="width:100%;height:100%;object-fit:cover"></button>').join('') + '</div>' : '') + '</div>'; }
   function buildTraveler(m) { if (!need()) return; const pn = String(m.pn || '').trim().toUpperCase(), qty = Math.floor(Number(m.qty)); if (!pn) return toast('Type the part number.', 'bad'); if (!(qty > 0)) return toast('Enter how many.', 'bad');
+    const mst = (midx[key(pn)] || []).find((r) => r.master && r.series !== 'cnc');
+    if (mst) { closeModal(); ui.view = 'manage'; ui.mtab = 'release'; ui.relQ = mst.pn; ui.relRid = mst.id; ui.relAssy = null; render(); window.scrollTo(0, 0); return toast(pn + ' already has a master traveler (rev ' + mst.travRev + ') — opened it on Issue a traveler. Use that instead of building one on the floor.'); }
     let rt = W.routing(flId(pn)), first = false;
     if (!rt) { if (!m.st || !stepText(m)) return toast('Pick where and what the first step is.', 'bad'); first = true;
       rt = { id: flId(pn), wo: true, master: false, learned: true, floor: W.sideOf(m.st), series: '', pn, wpn: pn, name: String(m.d || '').trim() || pn, kind: 'BUILT ON THE FLOOR', form: 'Floor-built traveler', fa: false, travRev: 'FLOOR', travDate: new Date().toLocaleDateString('en-US'), dwgRev: '—', by: ui.user.id, at: Date.now(), docs: [],
         ops: [{ n: '010', station: m.st, mach: ['—'], text: stepText(m), by: ui.user.id, at: Date.now(), photos: [] }] };
       W.ROUTINGS.push(rt); saveRt(rt); }
-    const fl = rt.floor === 'filter' ? 'filter' : 'metal', so = nextNo(fl) || String(Date.now()).slice(-6);
+    const fl0 = relFloor(Object.assign({}, rt, { series: '' })), fl = fl0 === 'filter' ? 'filter' : fl0 === 'metal' ? 'metal' : rt.floor === 'filter' ? 'filter' : 'metal', so = nextNo(fl) || String(Date.now()).slice(-6);
     try { const j = W.newJob({ rid: rt.id, so, qty, due: m.due || '', pri: 50, ship: m.sales ? { po: m.po || '', sales: m.sales } : null }, { u: ui.user, at: Date.now(), adopt: true }); j.floor = fl; j.name = rt.name;
       if (m.sales) j.log.push({ at: Date.now(), by: ui.user.id, a: 'For sales order', d: m.sales + (m.cust ? ' · ' + m.cust : '') });
       save(j); closeModal(); openJob(j.id); setTimeout(() => assignJob(j, ui.user.id, j.ops[0].station), 300); toast((first ? 'New traveler started' : 'Traveler issued from the steps built last time') + ' · #' + so); }
@@ -3354,6 +3356,9 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   // Assembly # for a live traveler: set at release, or taken from the metal traveler log row ("Assy Number" / S/N lot)
   const jobAssy = (j) => { if (!j) return ''; if (j.assy) return String(j.assy); const r = (store.logs.metal || []).find((x) => String(x.t) === String(j.so)); return r ? assyOf(r) : ''; };
   const ENGRAVE_RX = /ENGRAV|BATCH\s*(NO|NUMBER|#)|SERIAL|S\/N|ASSY\.?\s*(NO|NUMBER|#)|ASSEMBLY\s*(NO|NUMBER|#)|STAMP/i;
+  // Which log / number series a new traveler goes in: CNC by its series; otherwise the log this part number has been issued on before (Paul's metal log or Ricky's filter log); otherwise by where the routing ends.
+  function relFloor(rt) { if (rt.series) return rt.series; const k = bomKey(rt.pn); let m = 0, f = 0; (store.logs.metal || []).forEach((r) => { if (bomKey(r.pn) === k) m++; }); (store.logs.filter || []).forEach((r) => { if (bomKey(r.pn) === k) f++; });
+    if (m || f) return f > m ? 'filter' : 'metal'; return W.sideOf(rt.ops[rt.ops.length - 1].station); }
   const assyUsed = (a) => !!a && ((store.logs.metal || []).some((r) => assyOf(r) === a) || jobs().some((j) => j.assy === a));
   const assignList = () => store.cfg.roster.slice().filter((p) => p.role === 'operator' || W.isApprover(p)).sort((a, b) => String(a.area || '').localeCompare(String(b.area || '')) || a.name.localeCompare(b.name));
   function assignJob(job, who, laneId) { const ln = laneId || (() => { const k = job.ops.findIndex((o, i) => W.bucket(job, i)); return job.ops[k >= 0 ? k : 0].station; })();
@@ -4230,7 +4235,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
       }).join('') : '<div class="empty">No jobs yet. Release the first one from the Release job tab.</div>';
     }
     if (ui.mtab === 'release') {
-      const sel = ui.relRid && W.routing(ui.relRid) ? W.routing(ui.relRid) : null, fin = sel && W.isFinal(sel), fl = sel ? (fin ? 'final' : sel.series || W.sideOf(sel.ops[sel.ops.length - 1].station)) : '';
+      const sel = ui.relRid && W.routing(ui.relRid) ? W.routing(ui.relRid) : null, fin = sel && W.isFinal(sel), fl = sel ? (fin ? 'final' : relFloor(sel)) : '';
       const fk = relKind();
       h += '<div class="panel"><h2>Issue a traveler</h2><div class="row"><button class="btn ' + (fk === 'prod' ? 'sel' : '') + '" data-relkind="prod">Production traveler</button><button class="btn ' + (fk === 'final' ? 'sel' : '') + '" data-relkind="final">Final assembly / packing</button><button class="btn ' + (fk === 'cnc' ? 'sel' : '') + '" data-relkind="cnc">CNC traveler</button></div>' +
         (fk === 'cnc' ? '<p class="muted">CNC department travelers. Numbers continue the CNC Traveler Log (next is <b>' + esc(nextNo('cnc') || '—') + '</b>). ' + (store.cncN > 0 ? store.cncN + ' CNC master travelers loaded.' : 'CNC master travelers arrive with the next hourly update.') + '</p>' : '') +
@@ -5394,7 +5399,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
         try {
           const c2 = { u: ui.user, at: Date.now() }, base = { so: $('#rel-so').value.trim(), qty: $('#rel-qty').value, due: $('#rel-due').value, pri: 50, rush: $('#rel-rush').checked }, rid = ui.relRid, rt = W.routing(rid);
           if (!rt) return toast('Pick the part first.', 'bad');
-          const fin = W.isFinal(rt), fl = fin ? 'final' : rt.series || W.sideOf(rt.ops[rt.ops.length - 1].station);
+          const fin = W.isFinal(rt), fl = fin ? 'final' : relFloor(rt);
           if (fin && $('#rel-po')) base.ship = { po: $('#rel-po').value, sales: $('#rel-sales').value };
           if (fin && (store.logs.final || []).some((r) => String(r.t) === base.so && r.pn)) return toast('Traveler number ' + base.so + ' is already used on the final assembly log. Use the next free number.', 'bad');
           if (['metal', 'filter'].some((f) => (store.logs[f] || []).some((r) => r.t === base.so))) return toast('Traveler number ' + base.so + ' is already used on the paper log. Use the next free number.', 'bad');
