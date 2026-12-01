@@ -1589,7 +1589,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-01 11:45';
+  const APP_BUILD = '2026-12-01 12:05';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3586,8 +3586,10 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   }
   // Parts made in-house that go into an assembly (from the Sage bill of materials) and have their own master traveler — e.g. 96-012-003.5LWBSX2 needs CD121 baffle plate + CD123 silencer insert
   const bomKey = (pn) => String(pn || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  // A part the assembly's own traveler makes (e.g. 1005965 op 010 "CUT … TO MAKE … SCREEN (10-1082)") is built on that traveler — no separate traveler for it (Paul, Dec 1).
+  function madeInside(pn, cpn) { const R = midx[key(pn)] || [], ck = bomKey(cpn); return R.some((rt) => (rt.ops || []).some((o) => { const t = String(o.text || '').toUpperCase(); const m = /\bTO MAKE\b([^.]*(\.\d[^.]*)*)/.exec(t); return !!m && m[1].split(/[^A-Z0-9-]+/).some((w) => w && bomKey(w) === ck); })); }
   function fabComps(pn) { const L = (store.sageBom || {})[bomKey(pn)] || [];
-    return L.filter((x) => x && x[0] && !/^LABOR/i.test(x[0]) && bomKey(x[0]) !== bomKey(pn) && (midx[key(x[0])] || []).length).map((x) => ({ pn: x[0], d: x[1] || '', per: Number(x[2]) || 1, rt: midx[key(x[0])][0] })); }
+    return L.filter((x) => x && x[0] && !/^LABOR/i.test(x[0]) && bomKey(x[0]) !== bomKey(pn) && (midx[key(x[0])] || []).length && !madeInside(pn, x[0])).map((x) => ({ pn: x[0], d: x[1] || '', per: Number(x[2]) || 1, rt: midx[key(x[0])][0] })); }
   function compOpen(cpn) { const k = bomKey(cpn), J = jobs().filter((j) => j.st !== 'complete' && bomKey(j.pn) === k).map((j) => ({ live: true, id: j.id, t: j.so, q: j.qty, where: W.where(j) }));
     return J.concat(paper().filter((x) => x.r.s === 'O' && bomKey(x.r.pn) === k).map((x) => ({ live: false, t: x.r.t, f: x.f, q: x.r.q }))); }
   function compBanner(pn, qty) { const C = fabComps(pn); if (!C.length) return ''; const iss = ui.user && W.canDispose(ui.user);
