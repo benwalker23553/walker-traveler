@@ -3557,7 +3557,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   const SHELF_B = [['0', 'None left', 0, 'bad'], ['50', 'Under 50', 25, 'warn'], ['100', 'Under 100', 75, 'warn'], ['200', 'Under 200', 150, 'info'], ['500', 'Under 500', 350, 'ok'], ['500+', '500 or more', 600, 'ok']];
   const shelfOf = (pn) => (store.shelf || {})[bomKey(pn)] || null;
   const shelfTxt = (x) => { const b = x && SHELF_B.find((v) => v[0] === x.b); return b ? b[1] : ''; };
-  function askShelf(pn, d, why) { if (!pn || !ui.user || !store.shelf || shelfOf(pn)) return; // asked once per part, ever — after the first count it never asks again (update it on 📦 On the shelf) setTimeout(() => openModal({ type: 'shelf', pn: String(pn), d: d || '', why: why || '' }), 350); }
+  function askShelf(pn, d, why) { if (!pn || !ui.user || !store.shelf || shelfOf(pn)) return; /* asked once per part, ever — after the first count it never asks again (update it on 📦 On the shelf) */ setTimeout(() => openModal({ type: 'shelf', pn: String(pn), d: d || '', why: why || '' }), 350); }
   function saveShelf(pn, d, b, why) { const k = bomKey(pn), B = SHELF_B.find((v) => v[0] === b); if (!B) return; const old = shelfOf(pn) || {};
     const y = { id: k, pn: String(pn), d: d || old.d || '', b, est: B[2], by: ui.user ? ui.user.id : '', at: Date.now(), why: why || '', hist: [{ b, by: ui.user ? ui.user.id : '', at: Date.now(), why: why || '' }].concat(old.hist || []).slice(0, 12) };
     (store.shelf = store.shelf || {})[k] = y; if (store.mode === 'shared') store.db.doc('shelf/' + k).set(y).catch(() => toast('Could not save the shelf count. Check the connection.', 'bad')); return y; }
