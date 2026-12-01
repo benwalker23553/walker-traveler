@@ -1584,12 +1584,12 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   const hasPin = (p) => !!(p && (SRV() ? p.hasPin : p.pin));
   function applyStaff() {
     if (!store.staff || !store.staff.length) return;
-    store.cfg.roster = store.staff.map((x) => ({ id: x.id, name: x.name, area: x.area, role: x.role, side: x.side || '', hasPin: !!x.hasPin, fin: !!x.fin }));
+    store.cfg.roster = store.staff.map((x) => ({ id: x.id, name: x.name, area: x.area, role: x.role, side: x.side || '', hasPin: !!x.hasPin, fin: !!x.fin, maxRun: Number(x.maxRun) || 1 }));
     if (ui.user) { const u = person(ui.user.id); if (!u) signOutUser(); else ui.user = Object.assign({}, u); }
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-01 14:45';
+  const APP_BUILD = '2026-12-01 15:25';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
