@@ -381,9 +381,9 @@ table.xl th { text-transform: none; letter-spacing: 0; font-family: var(--f-body
 <main id="main"></main>
 <div id="modal" hidden></div>
 <div id="toast" aria-live="polite"></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="lib/qrcode-1.0.0.min.js"></script>
+<script src="lib/JsBarcode-3.11.6.all.min.js"></script>
+<script src="lib/supabase-2.45.4.js"></script>
 <script>
 window.WT_ES = {
 "Assembly number":"Número de ensamble",
@@ -1589,7 +1589,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-11-30 18:40';
+  const APP_BUILD = '2026-11-30 19:10';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3970,7 +3970,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     return ks.map((k) => Object.assign({ key: k }, P[k]));
   }
   const PDFR = {};
-  function loadPdfJs() { return window.pdfjsLib ? Promise.resolve(window.pdfjsLib) : new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'; sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; res(window.pdfjsLib); }; sc.onerror = () => rej(new Error('pdf viewer')); document.head.appendChild(sc); }); }
+  function loadPdfJs() { return window.pdfjsLib ? Promise.resolve(window.pdfjsLib) : new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'lib/pdf-3.11.174.min.js'; sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf-3.11.174.worker.min.js'; res(window.pdfjsLib); }; sc.onerror = () => rej(new Error('pdf viewer')); document.head.appendChild(sc); }); }
   // Turns a released PDF into page images once per tablet, then shows them like the other prints
   function pdfPages(path) {
     const c = PDFR[path]; if (c) return c.pages || null;
@@ -4071,7 +4071,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
 
   const finRow = (t) => (store.logs.final || []).find((r) => String(r.t) === String(t));
   // Read the Final Assembly Traveler Log in the browser (Excel or CSV) and share it with every tablet
-  function loadXLSX() { return window.XLSX ? Promise.resolve(window.XLSX) : new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = () => res(window.XLSX); sc.onerror = () => rej(new Error('Could not load the Excel reader. Check the internet connection.')); document.head.appendChild(sc); }); }
+  function loadXLSX() { return window.XLSX ? Promise.resolve(window.XLSX) : new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'lib/xlsx-0.18.5.full.min.js'; sc.onload = () => res(window.XLSX); sc.onerror = () => rej(new Error('Could not load the Excel reader. Check the internet connection.')); document.head.appendChild(sc); }); }
   function parseFinalLog(rows) {
     const hi = rows.findIndex((r) => r.some((c) => /traveler\s*no/i.test(String(c)))); const out = [];
     const iso = (v) => { if (v === '' || v == null) return ''; if (v instanceof Date) return v.toISOString().slice(0, 10); if (typeof v === 'number' && v > 20000 && v < 80000) return new Date(Date.UTC(1899, 11, 30) + v * 864e5).toISOString().slice(0, 10); const d = new Date(v); return isNaN(d) ? '' : d.toISOString().slice(0, 10); };
