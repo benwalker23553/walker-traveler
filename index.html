@@ -1589,7 +1589,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-11-30 19:10';
+  const APP_BUILD = '2026-12-01 07:20';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3972,11 +3972,14 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   const PDFR = {};
   function loadPdfJs() { return window.pdfjsLib ? Promise.resolve(window.pdfjsLib) : new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'lib/pdf-3.11.174.min.js'; sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'lib/pdf-3.11.174.worker.min.js'; res(window.pdfjsLib); }; sc.onerror = () => rej(new Error('pdf viewer')); document.head.appendChild(sc); }); }
   // Turns a released PDF into page images once per tablet, then shows them like the other prints
+  // Phones crash on huge drawing images (a D-size sheet at full size is ~50 MB in memory per page). Keep each page under a pixel budget: phone 3 MP, tablet 6 MP, PC 9 MP — still sharp on paper.
+  const PDF_MAXPX = (() => { const t = navigator.maxTouchPoints > 0, w = Math.min(screen.width, screen.height); return t && w < 600 ? 3e6 : t ? 6e6 : 9e6; })();
   function pdfPages(path) {
     const c = PDFR[path]; if (c) return c.pages || null;
     PDFR[path] = { pages: null };
     loadPdfJs().then((lib) => fetch(path).then((x) => x.arrayBuffer()).then((buf) => lib.getDocument({ data: buf, disableFontFace: true, useSystemFonts: false }).promise)).then(async (doc) => {
-      const out = []; for (let n = 1; n <= Math.min(doc.numPages, 12); n++) { const pg = await doc.getPage(n), vp = pg.getViewport({ scale: 1.8 }), cv = document.createElement('canvas'); cv.width = vp.width; cv.height = vp.height; await pg.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise; out.push(cv.toDataURL('image/png')); }
+      const out = []; for (let n = 1; n <= Math.min(doc.numPages, 12); n++) { const pg = await doc.getPage(n), v1 = pg.getViewport({ scale: 1 }), sc = Math.min(1.8, Math.sqrt(PDF_MAXPX / (v1.width * v1.height))), vp = pg.getViewport({ scale: sc }), cv = document.createElement('canvas'); cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height); const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); await pg.render({ canvasContext: cx, viewport: vp }).promise; out.push(cv.toDataURL('image/jpeg', 0.88)); cv.width = cv.height = 0; pg.cleanup(); }
+      doc.destroy();
       PDFR[path].pages = out; render(); if (ui.modal) renderModal();
     }).catch(() => { PDFR[path].pages = []; PDFR[path].fail = true; render(); });
     return null;
