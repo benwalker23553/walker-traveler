@@ -1589,7 +1589,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-02 12:30';
+  const APP_BUILD = '2026-12-02 12:45';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3719,6 +3719,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     try { const cur = await window.WT_SB.rpc('trav_bom_hash'); if (cur.data === hash) return; const r = await window.WT_SB.rpc('trav_bom_put', { p_hash: hash, p_rows: rows, p_by: ui.user.id }); if (r.error) console.warn('trav_bom_put', r.error.message); } catch (e) { /* next time */ } }
   // A part the assembly's own traveler makes (e.g. 1005965 op 010 "CUT … TO MAKE … SCREEN (10-1082)") is built on that traveler — no separate traveler for it (Paul, Dec 1).
   function madeInside(pn, cpn) { const R = midx[key(pn)] || [], ck = bomKey(cpn); return R.some((rt) => (rt.ops || []).some((o) => { const t = String(o.text || '').toUpperCase(); const m = /\bTO MAKE\b([^.]*(\.\d[^.]*)*)/.exec(t); return !!m && m[1].split(/[^A-Z0-9-]+/).some((w) => w && bomKey(w) === ck); })); }
+  const balSo = (j) => { let n = 2; while (store.jobs['so-' + String(j.so + '-' + n).replace(/[^A-Za-z0-9_-]/g, '-')]) n++; return j.so + '-' + n; };
   function fabComps(pn) { const L = travBom()[bomKey(pn)] || [];
     return L.filter((x) => x && x[0] && !/^LABOR/i.test(x[0]) && bomKey(x[0]) !== bomKey(pn) && (midx[key(x[0])] || []).length && !madeInside(pn, x[0])).map((x) => ({ pn: x[0], d: x[1] || '', per: Number(x[2]) || 1, rt: midx[key(x[0])][0] })); }
   function compOpen(cpn) { const k = bomKey(cpn), J = jobs().filter((j) => j.st !== 'complete' && bomKey(j.pn) === k).map((j) => ({ live: true, id: j.id, t: j.so, q: j.qty, where: W.where(j) }));
@@ -4007,6 +4008,8 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     if (W.batchStep(j, i) && op.st !== 'done' && op.st !== 'pending') msg = '<b>🏷 Batch code step:</b> when you finish, you type the batch / date code printed on the filters. ' + msg;
     { const i0y = j.ops.findIndex((o) => ['done', 'closed', 'skipped'].indexOf(o.st) < 0); if (ui.user && i0y >= 0 && i <= i0y && W.transOk(j) && j.ops.slice(i0y + 1).some((o) => o.st === 'pending') && sec.indexOf('transPick') < 0 && main.indexOf('transGo') < 0)
       sec += '<button class="btn" data-a="transPick" data-job="' + id + '">📄 Paper traveler is further along? Start from paper at my step</button>'; }
+    // Rene, Dec 2: run the rest (e.g. the 16 that stopped early) from any step — a linked balance traveler so nothing done is undone.
+    if (ui.user && j.st !== 'complete' && j.ops.some((o) => o.st === 'done') && sec.indexOf('balPick') < 0) sec += '<button class="btn" data-a="balPick" data-job="' + id + '">↩ Run the rest from another step</button>';
     { const ro = rop(W.routing(j.rid), j, i); if (ro && /^PACKAGE FOR SHIPMENT/.test(String(ro.text || ''))) { const n0 = Number(op.qtyIn) || Number(j.qty) || 0, keep = Math.ceil(n0 * UNBOX_PCT / 100);
       msg = '<div class="banner info" style="margin:0 0 8px"><div><b>📦 Box ' + (n0 - keep) + ' · leave ' + keep + ' unboxed</b> (' + UNBOX_PCT + '% of ' + n0 + ') — bag them and send to finished stock for airsep assemblies. Write the batch code(s) on the pallet label. <b>Not boxing this batch?</b> Tap 🚫 Not boxing.</div></div>' + msg;
       { const pp = (j.notes || []).filter((x) => x.photo && x.op === op.n).length; msg = '<div class="banner ' + (pp ? 'ok' : 'warn') + '" style="margin:0 0 8px"><div><b>📷 Pallet photo' + (pp ? 's: ' + pp + ' on file' : ' needed') + '</b> — photo the finished pallet wrapped, strapped and labeled' + ((j.ship || {}).sales ? ' (SO ' + esc(j.ship.sales) + ')' : '') + '. It goes straight to Jose\'s 📷 Dock log for shipping claims.</div></div>' + msg; if (ui.user) sec += photoBtn('jn', '📷 Pallet photo', ' data-job="' + id + '" data-op="' + esc(op.n) + '"', pp ? '' : 'go'); }
@@ -4586,6 +4589,10 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     const j = m.job ? store.jobs[m.job] : null, op = j && m.i != null ? j.ops[m.i] : null;
     let h = '', wide = false;
     switch (m.type) {
+      case 'balPick': { const j = store.jobs[m.job], r = W.routing(j.rid), sh = Math.max(0, ...j.ops.map((o) => Number(o.short) || 0)), last = [...j.ops].reverse().find((o) => o.good != null), left = Math.max(0, Number(j.qty) - Number(last ? last.good : 0));
+        h = '<h2>↩ Run the rest · Traveler # ' + esc(j.so) + '</h2><p>Makes a linked traveler <b># ' + esc(balSo(j)) + '</b> for the pieces still to make. This traveler stays as it is. Pick the step you start at — the steps before it are skipped on the new one.</p>' +
+          '<label>How many pieces<input id="bal-qty" class="field" inputmode="numeric" style="width:140px;font-size:1.3em" value="' + (sh || left || '') + '"></label>' +
+          '<div class="tiles" style="margin-top:10px">' + j.ops.map((o, k) => { const ro = rop(r, j, k); return '<button class="btn" data-a="balGo" data-job="' + esc(j.id) + '" data-i="' + k + '"><span>Start at op ' + esc(o.n) + ' · ' + esc(W.station(o.station).name) + '</span><small>' + esc(String(ro ? ro.text : '').slice(0, 70)) + '</small></button>'; }).join('') + '</div><button class="btn" data-close>Cancel</button>'; break; }
       case 'transPick': { const j = store.jobs[m.job], i0 = j.ops.findIndex((o) => ['done', 'closed', 'skipped'].indexOf(o.st) < 0), r = W.routing(j.rid);
         h = '<h2>📄 Start from paper · Traveler # ' + esc(j.so) + '</h2><p>Which step are you doing now? Everything before it is marked done on the paper traveler.</p><div class="tiles">' + j.ops.map((o, k) => [o, k]).filter((a) => a[1] > i0 && a[0].st === 'pending').map((a) => { const ro = rop(r, j, a[1]); return '<button class="btn" data-a="transGo" data-job="' + esc(j.id) + '" data-i="' + a[1] + '"><span>Op ' + esc(a[0].n) + ' · ' + esc(W.station(a[0].station).name) + '</span><small>' + esc(String(ro ? ro.text : '').slice(0, 70)) + '</small></button>'; }).join('') + '</div><button class="btn" data-close>Cancel</button>'; break; }
       case 'trans': { const j = store.jobs[m.job], i0 = j.ops.findIndex((o) => ['done', 'closed', 'skipped'].indexOf(o.st) < 0), L = j.ops.slice(i0, m.i);
@@ -5380,6 +5387,16 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     if (d.a === 'dkDel') { const x = (store.dock || {})[d.id]; if (x && ui.user) { x.del = { by: ui.user.id, at: Date.now() }; dkSave(x); ui.dk.cur = ''; toast('Entry removed'); } return render(); }
     if (d.a === 'shipReload') { SD.rows = null; SD.err = ''; shipLoad(true); return render(); }
     if (d.a === 'shipF') { SD.f = d.v; return render(); }
+    if (d.a === 'balPick') { const j = store.jobs[d.job]; if (!j || !need()) return; return openModal({ type: 'balPick', job: j.id }); }
+    if (d.a === 'balGo') { const j = store.jobs[d.job]; if (!j || !need()) return; const q = Math.floor(Number((document.getElementById('bal-qty') || {}).value)), k = Number(d.i);
+      if (!(q > 0)) return toast('Enter how many pieces.', 'bad');
+      try { const so = balSo(j), nj = W.newJob({ rid: j.rid, so, qty: q, due: j.due || '', pri: j.pri || 50, parent: j.id }, { u: ui.user, at: Date.now(), adopt: true });
+        nj.floor = j.floor; nj.name = j.name; nj.bal = { from: j.id, so: j.so, at: Date.now(), by: ui.user.id }; if (j.assy) nj.assy = j.assy; if (j.ship) nj.ship = j.ship;
+        const ki = Math.min(Math.max(0, k), nj.ops.length - 1), n0 = (j.ops[ki] || {}).n, kk = Math.max(0, nj.ops.findIndex((o) => String(o.n) === String(n0)));
+        nj.ops.forEach((o, x) => { if (x < kk) Object.assign(o, { st: 'skipped', qtyIn: 0, shortReason: 'Done on traveler #' + j.so }); else if (x === kk) Object.assign(o, { st: 'ready', qtyIn: q }); else Object.assign(o, { st: 'pending', qtyIn: 0 }); });
+        nj.log.push({ at: Date.now(), by: ui.user.id, a: 'Balance traveler', d: q + ' pcs · the rest of traveler #' + j.so + ' · starts at op ' + nj.ops[kk].n });
+        save(nj); run(j.id, 'logNote', { a: 'Rest run on traveler #' + so, d: q + ' pcs from op ' + nj.ops[kk].n + ' · ' + nm(ui.user.id) }); closeModal(); openJob(nj.id);
+        setTimeout(() => assignJob(nj, ui.user.id, nj.ops[kk].station), 300); return toast('↩ Traveler #' + so + ' — ' + q + ' pcs starting at op ' + nj.ops[kk].n); } catch (e) { return toast(e.message || String(e), 'bad'); } }
     if (d.a === 'transPick') { const j = store.jobs[d.job]; if (!j || !need()) return; return openModal({ type: 'transPick', job: j.id }); }
     if (d.a === 'transGo') { const j = store.jobs[d.job]; if (!j || !need()) return; const i0 = j.ops.findIndex((o) => ['done', 'closed', 'skipped'].indexOf(o.st) < 0); return openModal({ type: 'trans', job: j.id, i: Number(d.i), good: String(j.ops[i0].qtyIn || j.qty || ''), who: '', note: 'Earlier steps done on the paper traveler; starting here on the tablet' }); }
     if (d.a === 'excGo') { const j = store.jobs[d.job]; if (!j || !need()) return; const i0 = j.ops.findIndex((o) => ['done', 'closed', 'skipped'].indexOf(o.st) < 0); return openModal({ type: 'exc', job: j.id, i: Number(d.i), good: String(j.ops[i0].qtyIn || j.qty || ''), who: '' }); }
