@@ -1589,7 +1589,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-02 07:40';
+  const APP_BUILD = '2026-12-02 07:55';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -2841,7 +2841,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     const B = ui.bs, P = B.parts || [], pr = store.prints && store.prints[pKey(B.pn)];
     let h = '<div class="head"><div><h1>🛠 Build sheet · <span class="mono">' + esc(B.pn) + '</span></h1><p class="muted">' + esc(B.d || '') + '<br>Work order for SO <b>' + esc(B.so) + '</b> · ' + esc(B.cust || '') + (B.po ? ' · PO ' + esc(B.po) : '') + '</p></div><button class="btn" data-a="bsClose">← Back to orders</button></div>';
     h += B.learned ? '<div class="banner ok"><div><b>✓ This is how it is done.</b> Saved by ' + esc(nm(B.by)) + ' ' + esc(fTime(+new Date(B.at))) + (B.uses ? ' · used ' + B.uses + ' time' + (B.uses > 1 ? 's' : '') : '') + '. Pick the same box, bag and parts below. Change it only if the job really changed — the next person will see your version.</div></div>'
-      : '<div class="banner info"><div><b>First time for this part.</b> Started from the Sage bill of materials. Pick the box, bag, labels and parts, then tap Done. <b>Next time it fills in by itself.</b></div></div>';
+      : '<div class="banner info"><div><b>First time for this part.</b> Started from the Material box on the master traveler. Pick the box, bag, labels and parts, then tap Done. <b>Next time it fills in by itself.</b></div></div>';
     if (!B.parts) return h + '<div class="empty">Loading…</div>';
     h += '<div class="panel"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><b style="font-size:1.2rem">How many are you packing?</b><button class="btn" data-a="bsN" data-v="-1">−</button><b class="num" style="font-size:1.6rem;min-width:50px;text-align:center">' + B.qty + '</b><button class="btn" data-a="bsN" data-v="1">+</button><button class="btn sm" data-a="bsN" data-v="all">All ' + B.left + '</button><span class="small muted">' + B.left + ' left on this order</span></div></div>';
     BSK.forEach((k) => { const L = P.map((x, i) => [x, i]).filter((a) => (a[0].kind || 'part') === k[0]);
@@ -3358,7 +3358,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     const old = R.filter((o) => pD(o.date) < yr).length; if (!ui.pkOld) R = R.filter((o) => !(pD(o.date) < yr));
     if (q) R = R.filter((o) => [o.so, o.cust, o.cust_id, o.po].concat(o.lines.map((l) => l.pn + ' ' + l.d)).join(' ').toLowerCase().indexOf(q) >= 0);
     const sa = P.st && P.st.sage_at ? new Date(P.st.sage_at) : null, stale = !sa || Date.now() - sa > 2 * 3600000;
-    let h = '<div class="head"><div><h1>📦 Pack orders</h1><p class="muted">Open Sage sales orders that have no traveler. When you pack a line, tap <b>✓ Packed</b> — the parts come out of inventory right away (by the Sage bill of materials). Shipping Advisor / OEM orders are not here: they are built and packed on their final assembly traveler. Sign in first so it records who packed it.</p></div><button class="btn sm" data-a="pkReload">↻ Refresh</button></div>';
+    let h = '<div class="head"><div><h1>📦 Pack orders</h1><p class="muted">Open Sage sales orders that have no traveler. When you pack a line, tap <b>✓ Packed</b> — the parts come out of inventory right away (by the Material box on the master traveler). Shipping Advisor / OEM orders are not here: they are built and packed on their final assembly traveler. Sign in first so it records who packed it.</p></div><button class="btn sm" data-a="pkReload">↻ Refresh</button></div>';
     h += '<div class="banner ' + (stale ? 'warn' : 'info') + '"><div>Sage last read: <b>' + (sa ? esc(fTime(+sa)) : 'never') + '</b>' + (stale ? ' — Sage is not updating. Tell the office (the Sage sync needs its password re-entered).' : ' · updates every 15 minutes') + '</div></div>';
     if (P.err) h += '<div class="banner warn"><div>' + esc(P.err) + '</div></div>';
     if (!ui.user) h += '<div class="banner warn"><div><b>Sign in to pack.</b> Tap your name and PIN so the packing is recorded under you.</div><button class="btn sm" data-m="login">Sign in</button></div>';
@@ -3370,7 +3370,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
       let c = '<div class="card" style="display:block"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><button class="btn sm" data-a="pkOpen" data-v="' + esc(o.so) + '">' + (open ? '▴' : '▾') + ' SO ' + esc(o.so) + '</button><span style="flex:1;min-width:160px"><b>' + esc(o.cust || o.cust_id || '') + '</b>' + (o.po ? ' · PO ' + esc(o.po) : '') + '<br><span class="small muted">' + o.lines.length + ' line' + (o.lines.length > 1 ? 's' : '') + ' · ' + o.rem + ' pcs left to pack</span></span><span class="pill ' + (late ? 'bad' : '') + '">' + (o.ship_by ? (late ? 'LATE · ' : 'Ship by ') + esc(fDue(o.ship_by)) : 'No ship date') + '</span></div>';
       if (open) c += '<div class="tbl-wrap" style="margin-top:8px"><table class="tbl"><thead><tr><th>Part #</th><th>Description</th><th>Ordered</th><th>Shipped (Sage)</th><th>Packed here</th><th>Left</th><th>In stock</th><th>Pack</th></tr></thead><tbody>' + o.lines.map((l) => { const L = left(l), k = esc(o.so) + '|' + l.line;
         const dwOpen = ui.pkDw === k, hasDw = !!pkDrawing(l.pn);
-        return '<tr><td class="mono"><b>' + esc(l.pn || '') + '</b><br>' + (hasDw ? '<button class="btn sm" data-a="pkDw" data-v="' + k + '">📄 ' + (dwOpen ? 'Hide drawing' : 'Drawing') + '</button>' : '<span class="small muted">no drawing</span>') + '</td><td>' + esc(l.d || '') + (l.kit ? '<br><span class="small muted">No traveler — parts come out by the Sage bill of materials</span>' : '') + '</td><td>' + esc(l.qty) + '</td><td>' + esc(l.shipped) + '</td><td>' + esc(l.packed) + '</td><td><b>' + L + '</b></td><td' + (Number(l.stock) < L ? ' style="color:var(--bad);font-weight:700"' : '') + '>' + esc(l.stock) + '</td><td>' +
+        return '<tr><td class="mono"><b>' + esc(l.pn || '') + '</b><br>' + (hasDw ? '<button class="btn sm" data-a="pkDw" data-v="' + k + '">📄 ' + (dwOpen ? 'Hide drawing' : 'Drawing') + '</button>' : '<span class="small muted">no drawing</span>') + '</td><td>' + esc(l.d || '') + (l.kit ? '<br><span class="small muted">Parts come out by the traveler Material box</span>' : '') + '</td><td>' + esc(l.qty) + '</td><td>' + esc(l.shipped) + '</td><td>' + esc(l.packed) + '</td><td><b>' + L + '</b></td><td' + (Number(l.stock) < L ? ' style="color:var(--bad);font-weight:700"' : '') + '>' + esc(l.stock) + '</td><td>' +
           (L > 0 ? (ui.user ? '<div class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn sm primary" data-a="bsOpen" data-v="' + k + '" data-n="' + L + '">🛠 Build sheet</button><button class="btn sm" data-a="pkLine" data-v="' + k + '" data-n="' + L + '">✓ Packed all ' + L + '</button><input id="pk-n-' + esc(o.so) + '-' + l.line + '" type="number" min="1" max="' + L + '" inputmode="numeric" placeholder="#" style="width:70px"><button class="btn sm" data-a="pkLine" data-v="' + k + '">✓ Packed</button></div>' : '<span class="small muted">Sign in</span>') : '<span class="pill ok">Done</span>') + '</td></tr>' + (dwOpen ? '<tr><td colspan="8">' + pkDrawingHtml(l.pn) + '</td></tr>' : ''); }).join('') + '</tbody></table></div>';
       return c + '</div>'; }).join('') + (R.length > 60 && !ui.pkMore ? '<button class="btn" data-a="pkMore">Show all ' + R.length + '</button>' : '') + (!R.length ? (() => { const q = String(ui.pkQ || '').trim().toUpperCase().replace(/\s+/g, ''); if (q.length < 3) return '<div class="empty">No open sales orders match.</div>';
         // OEM / final-assembly orders are not on the packing list: point straight at their final assembly traveler
@@ -3648,7 +3648,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
       ops: steps.map((x, k) => ({ n: String((k + 1) * 10).padStart(3, '0'), station: x.station, mach: x.mach, text: x.text })) };
     applyStackDesign(rt); W.ROUTINGS.push(rt); return rt;
   }
-  // Parts made in-house that go into an assembly (from the Sage bill of materials) and have their own master traveler — e.g. 96-012-003.5LWBSX2 needs CD121 baffle plate + CD123 silencer insert
+  // Parts made in-house that go into an assembly (from the traveler Material box) and have their own master traveler — e.g. 96-012-003.5LWBSX2 needs CD121 baffle plate + CD123 silencer insert
   const bomKey = (pn) => String(pn || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   // BOM = the MATERIAL box on the front page of each master traveler (Ben, Dec 2: the Sage bill of materials has been off for years — not used for anything).
   // Each "(part #)" in Material is a component. Qty per is 1 unless a step on that traveler says how many, e.g. "(2) PIECES SILENCING MATERIAL (1000197)".
@@ -4186,7 +4186,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     }).join('') + '</div>';
     return h;
   }
-  // Parts list from the Sage bill of materials: part numbers and quantities only. Never prices or costs.
+  // Parts list from the traveler Material box: part numbers and quantities only. Never prices or costs.
   function sageParts(pn) {
     const B = travBom(), k = bomKey(pn), L = B[k];
     const parents = Object.keys(B).filter((p) => (B[p] || []).some((c) => bomKey(c[0]) === k)).map((p) => B.pn[p] || p);
