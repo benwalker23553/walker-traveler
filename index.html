@@ -1589,7 +1589,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-02 15:40';
+  const APP_BUILD = '2026-12-02 15:50';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -2641,9 +2641,10 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     for (let i = 0; i < 3; i++) { v = v.replace(/[-. ]?(HPDM|EPQF|DM|QF|PF\d*|PS|BS|EP|E|U|C|RHPF|R)$/i, '').replace(/[-. ][\d.]+$/, ''); add(v); } return out; }
   function pkDrawing(pn) {
     if (!pn) return null; const P = store.prints || {};
-    for (const b of pkBases(pn)) { const k = pKey(b); if (k.length >= 4 && P[k]) return { kind: 'pdm', pn: b, rec: P[k] }; }
+    for (const b of pkBases(pn)) { const k = pKey(b); if (k.length >= 5 && /\d/.test(k) && P[k]) return { kind: 'pdm', pn: b, rec: P[k] }; }
     const D = store.dwg || {}, keys = Object.keys(D);
-    for (const b of pkBases(pn)) { const n = b.toUpperCase().replace(/\s+/g, '-'), k = keys.find((x) => { const X = x.toUpperCase(); return X === n || X.indexOf(n + '-') === 0; }); if (k) return { kind: 'dwg', pn: b, key: k }; }
+    // never fall back to a bare prefix like "KWI" — that grabbed the first KWI-… drawing (KWI-4101 showed KWI-4701, Dec 2)
+    for (const b of pkBases(pn).filter((x) => /\d/.test(x) && x.length >= 5)) { const n = b.toUpperCase().replace(/\s+/g, '-'), k = keys.find((x) => { const X = x.toUpperCase(); return X === n || X.indexOf(n + '-') === 0; }); if (k) return { kind: 'dwg', pn: b, key: k }; }
     return null;
   }
   function pkDrawingHtml(pn) {
