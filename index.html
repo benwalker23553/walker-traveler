@@ -1589,7 +1589,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-02 07:10';
+  const APP_BUILD = '2026-12-02 07:20';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -1731,7 +1731,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     db.collection('credits').onSnapshot((s) => { const m = {}; s.docs.forEach((d) => { m[d.id] = d.data(); }); store.credits = m; render(); }, () => {});
     db.collection('logfix').onSnapshot((s) => { const m = {}; s.docs.forEach((d) => { const x = d.data(); if (x && x.floor && x.t) m[x.floor + ':' + x.t] = x; }); store.logfix = m; Object.keys(store.logsRaw || {}).forEach((k) => { store.logs[k] = applyFix(k, store.logsRaw[k]); }); render(); if (ui.modal && ui.modal.type === 'lateFix') renderModal(); }, () => {});
     db.collection('logs').onSnapshot((s) => { s.docs.forEach((d) => { const x = d.data(); if (/_x$/.test(d.id)) { (store.logx = store.logx || {})[d.id.slice(0, -2)] = x; return; } (store.logsRaw = store.logsRaw || {})[d.id] = ((x && x.rows) || []).map((r) => (r && r.s == null ? Object.assign({}, r, { s: r.c ? 'C' : 'O' }) : r)); store.logs[d.id] = applyFix(d.id, store.logsRaw[d.id]); if (x && x.at) (store.logAt = store.logAt || {})[d.id] = Number(x.at); if (d.id === 'final' && x) store.finMeta = { at: x.at, by: x.by, file: x.file }; }); render(); }, () => {});
-    db.collection('routings').onSnapshot((s) => { s.docs.forEach((d) => { const r = d.data(); if (!r || !r.id) return; const ex = W.routing(r.id); if (!ex) W.ROUTINGS.push(W.clone(r)); else if (r.stack || r.learned || /^(STK|WO|FL)[:-]/.test(r.id)) { Object.assign(ex, W.clone(r)); if (store.baseOps) delete store.baseOps[r.id]; Object.keys(PR).forEach((k) => { if (PR[k].dwFail) delete PR[k]; }); } }); W.ROUTINGS.forEach((rt) => { if (rt.stack) applyStackDesign(rt); reshape(rt); }); render(); }, () => {});
+    db.collection('routings').onSnapshot((s) => { store.rtVer = (store.rtVer || 0) + 1; s.docs.forEach((d) => { const r = d.data(); if (!r || !r.id) return; const ex = W.routing(r.id); if (!ex) W.ROUTINGS.push(W.clone(r)); else if (r.stack || r.learned || /^(STK|WO|FL)[:-]/.test(r.id)) { Object.assign(ex, W.clone(r)); if (store.baseOps) delete store.baseOps[r.id]; Object.keys(PR).forEach((k) => { if (PR[k].dwFail) delete PR[k]; }); } }); W.ROUTINGS.forEach((rt) => { if (rt.stack) applyStackDesign(rt); reshape(rt); }); render(); }, () => {});
     db.collection('oporder').onSnapshot((s) => { const m = {}; s.docs.forEach((d) => { const x = d.data(); if (x && x.rid && Array.isArray(x.order)) m[x.rid] = x; }); store.opOrder = m; reshapeAll(); render(); }, () => {});
     db.collection('sage').onSnapshot((s) => { s.docs.forEach((d) => { if (d.id === 'bom') { const x = d.data(); store.sageBom = (x && x.bom) || {}; store.sageAt = x && x.at; } }); render(); }, () => {});
     db.collection('stackdesign').onSnapshot((s) => { store.stackDesigns = s.docs.map((d) => d.data()).filter((x) => x && x.pn); W.ROUTINGS.forEach((rt) => { if (rt.stack) applyStackDesign(rt); }); render(); if (ui.modal) renderModal(); }, () => {});
@@ -3003,9 +3003,9 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
       return '<div class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:10px 12px"><div style="flex:1;min-width:260px"><b class="mono" style="font-size:1.2rem">' + esc(S.pn) + '</b> ' + esc(S.d || '') + '<br><span class="small">Used last 12 mo: <b>' + S.u.used + '</b> on ' + S.u.trav + ' travelers · ≈ <b>' + Math.round(S.u.mo) + '/month</b> · biggest traveler <b>' + S.u.max + '</b>' + (top ? '<br><span class="muted">Goes into ' + esc(top) + '</span>' : '') + '</span></div>' +
         '<div style="min-width:220px"><span class="pill ' + c[0] + '">' + c[1] + '</span><br><span class="small">On hand: <b style="font-size:1.15rem">' + (S.onHand == null ? '—' : '≈ ' + S.onHand) + '</b>' + (shelfOf(S.pn) && !(S.sk && S.sk.countAt) ? ' <span class="muted">(shelf: ' + esc(shelfTxt(shelfOf(S.pn))) + ', ' + esc(fTime(shelfOf(S.pn).at)) + ')</span>' : '') + (S.sk && S.sk.countAt ? ' <span class="muted">(counted ' + S.sk.count + ' on ' + esc(fDue(ymd(S.sk.countAt))) + (S.madeSince ? ' + ' + S.madeSince + ' made' : '') + (S.outSince ? ' − ' + S.outSince + ' handed out' : '') + ')</span>' : '') + '<br>Minimum: <b>' + S.min + '</b>' + (S.sk && S.sk.min ? ' (set by ' + esc(nm(S.sk.minBy)) + ' · suggested ' + S.u.sugMin + ')' : ' (suggested)') + ' · run size <b>' + S.u.run + '</b>' + (S.demand ? '<br>Open requests now: <b>' + S.demand + '</b> on ' + S.open.length + ' traveler' + (S.open.length > 1 ? 's' : '') + (S.after != null ? ' → ' + S.after + ' left after' : '') : '') + '</span></div>' +
         (ui.user ? '<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ' + (S.onHand == null ? 'go' : '') + '" data-m="cncCount" data-k="' + esc(S.k) + '" data-pn="' + esc(S.pn) + '">🔢 Count / set min</button>' + ((S.st === 'low' || S.st === 'near') && cncMaster(S.pn) && W.canDispose(ui.user) ? '<button class="btn sm primary" data-a="issueFrom" data-rid="' + esc(cncMaster(S.pn).id) + '">Issue CNC traveler (run ' + S.u.run + ')</button>' : '') + '</div>' : '') + '</div>'; };
-    return '<p class="muted">From the last ' + Math.round(C.months) + ' months of travelers issued (metal, filter and final logs) × the Sage bill of materials. <b>Suggested minimum</b> = 2 months of use, and never less than 2 of the biggest traveler — so handing out one big batch never empties the shelf. <b>On hand</b> = your last count + CNC travelers closed since − parts marked ✅ ready since. Count each part once to start; Joseph gets a 🔴 message the moment a part drops under its minimum.</p>' +
+    return '<p class="muted">From the last ' + Math.round(C.months) + ' months of travelers issued (metal, filter and final logs) × the parts in each traveler’s Material box. <b>Suggested minimum</b> = 2 months of use, and never less than 2 of the biggest traveler — so handing out one big batch never empties the shelf. <b>On hand</b> = your last count + CNC travelers closed since − parts marked ✅ ready since. Count each part once to start; Joseph gets a 🔴 message the moment a part drops under its minimum.</p>' +
       '<div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0">' + ['low', 'near', 'nocount', 'ok'].map((k) => '<span class="pill ' + CS_ST[k][0] + '">' + CS_ST[k][1] + ': <b>' + L.filter((S) => S.st === k).length + '</b></span>').join('') + '</div>' +
-      (L.length ? L.map(row).join('') : '<p class="muted">No usage history yet — the logs or the Sage bill of materials have not loaded.</p>'); }
+      (L.length ? L.map(row).join('') : '<p class="muted">No usage history yet — the logs or the travelers have not loaded.</p>'); }
   function renderCncReq() {
     const A = Object.values(store.partreq || {}), open = A.filter((x) => x.st === 'open' || x.st === 'making').sort((a, b) => String(a.need || '9').localeCompare(String(b.need || '9')) || a.at - b.at), done = A.filter((x) => (x.st === 'pulled' || x.st === 'done' || x.st === 'tclosed') && Date.now() - (x.stAt || 0) < 7 * DAY).sort((a, b) => b.stAt - a.stAt);
     const card = (x) => { const c = PR_ST[x.st] || PR_ST.open, wn = prWhen(x), mr = cncMaster(x.pn), S = cncStock(x.pn), act = ui.user && (x.st === 'open' || x.st === 'making');
@@ -3016,7 +3016,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     if (ui.cncTab === 'ready') return '<div class="head"><div><h1>✅ Ready for pickup</h1></div></div>' + tabs + renderCncReady();
     if (ui.cncTab === 'time') return '<div class="head"><div><h1>📅 CNC parts — when needed + hours to make</h1></div></div>' + tabs + renderCncTime();
     if (ui.cncTab === 'stock') return '<div class="head"><div><h1>📊 CNC stock levels</h1></div></div>' + tabs + renderCncStock();
-    return '<div class="head"><div><h1>🔩 CNC part requests</h1><p class="muted">Hardware the travelers need from CNC — nuts, weld bungs, fittings. Made automatically from the Sage bill of materials when a traveler is issued (tablet or Paul’s log), or asked for with the 🔩 button on any traveler. <b>How the list works:</b> it follows what is issued in the shop (Paul’s logs and the tablet). Quantities match the traveler, and a closed traveler drops off by itself. 🔴 Needed now = the traveler is on someone’s priority list or being worked. 🟡 everything else, oldest issued first. Joseph: tap <b>✅ Ready for pickup</b> on the part (say where) or <b>⚙ In process</b>. Metal sees it on the traveler and the priority list, and the person running it gets a message when parts are ready.</p></div></div>' + tabs +
+    return '<div class="head"><div><h1>🔩 CNC part requests</h1><p class="muted">Hardware the travelers need from CNC — nuts, weld bungs, fittings. Made automatically from the Material box on the master traveler when a traveler is issued (tablet or Paul’s log), or asked for with the 🔩 button on any traveler. <b>How the list works:</b> it follows what is issued in the shop (Paul’s logs and the tablet). Quantities match the traveler, and a closed traveler drops off by itself. 🔴 Needed now = the traveler is on someone’s priority list or being worked. 🟡 everything else, oldest issued first. Joseph: tap <b>✅ Ready for pickup</b> on the part (say where) or <b>⚙ In process</b>. Metal sees it on the traveler and the priority list, and the person running it gets a message when parts are ready.</p></div></div>' + tabs +
       (() => { const mk = A.filter((x) => x.st === 'open'), ip = A.filter((x) => x.st === 'making'), rd = A.filter((x) => x.st === 'ready'), dn = done.filter((x) => x.st !== 'tclosed'), pc = (L) => L.reduce((a, x) => a + (Number(x.qty) || 0), 0);
         return '<div class="row" style="gap:8px;flex-wrap:wrap;margin:8px 0">' + [['warn', '⏸ To make', mk], ['info', '⚙ In process', ip], ['ok', '✅ Ready for pickup', rd], ['plain', '✋ Done this week', dn]].map((c) => '<span class="pill ' + c[0] + '" style="font-size:1.05rem;padding:8px 12px">' + c[1] + ': <b>' + c[2].length + '</b> · ' + pc(c[2]) + ' pcs</span>').join('') + '</div>'; })() +
       (open.length ? (() => { const T = [[], []]; open.forEach((x) => T[prWhen(x).tier].push(x)); T[1].sort((a, b) => String(prWhen(a).iss || '9').localeCompare(String(prWhen(b).iss || '9')));
@@ -3650,9 +3650,31 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   }
   // Parts made in-house that go into an assembly (from the Sage bill of materials) and have their own master traveler — e.g. 96-012-003.5LWBSX2 needs CD121 baffle plate + CD123 silencer insert
   const bomKey = (pn) => String(pn || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  // BOM = the MATERIAL box on the front page of each master traveler (Ben, Dec 2: the Sage bill of materials has been off for years — not used for anything).
+  // Each "(part #)" in Material is a component. Qty per is 1 unless a step on that traveler says how many, e.g. "(2) PIECES SILENCING MATERIAL (1000197)".
+  // A traveler with an empty Material box (most final-assembly travelers) uses the part numbers its steps put together.
+  const TB_N = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5, SIX: 6, EIGHT: 8, TEN: 10, TWELVE: 12 };
+  let TB = null, TBk = '';
+  function travBomOf(rt) { const own = bomKey(rt.pn), out = [], seen = {}, mat = String(rt.material || '');
+    const qtyOf = (pn) => { let q = 0; const P = '(' + String(pn).toUpperCase() + ')';
+      (rt.ops || []).forEach((o) => { const t = String(o.text || '').toUpperCase(); let i = t.indexOf(P);
+        while (i >= 0) { const pre = t.slice(Math.max(0, i - 80), i), mm = [...pre.matchAll(/\((\d{1,3})\)|\b(TWO|THREE|FOUR|FIVE|SIX|EIGHT|TEN|TWELVE)\b/g)].pop();
+          if (mm) { const seg = pre.slice(mm.index + mm[0].length); if (seg.length < 70 && !/\(|HOLE|PLACE|SPOT|TIME|TACK|DRILL|NOTCH|PUNCH|WELD |INCH|DEG|°/.test(seg)) q = Math.max(q, Number(mm[1]) || TB_N[mm[2]] || 0); }
+          i = t.indexOf(P, i + 1); } });
+      return q || 1; };
+    const take = (src, txt) => { const re = /\(([A-Z0-9][A-Z0-9\-./ ]{2,20}?)\)/gi; let m, last = 0;
+      while ((m = re.exec(txt))) { const pn = m[1].replace(/\s+/g, ''), k = bomKey(pn), d = txt.slice(last, m.index).replace(/^[\s,;.]+/, '').trim(); last = re.lastIndex;
+        if (/^\d{1,3}$/.test(pn) || k.length < 4 || !/\d/.test(k) || k === own || seen[k] || /^(FX|SEE|DWG|SOP|REV)/.test(k)) continue; seen[k] = 1;
+        out.push([pn, src === 'mat' ? d.slice(-80) : '', qtyOf(pn), src]); } };
+    if (mat.trim()) take('mat', mat.toUpperCase()); else (rt.ops || []).forEach((o) => take('steps', String(o.text || '').toUpperCase()));
+    return out; }
+  function travBom() { const k = W.ROUTINGS.length + ':' + (store.rtVer || 0); if (TB && TBk === k) return TB; TBk = k; const best = {};
+    W.ROUTINGS.forEach((r) => { const pk = r && bomKey(r.pn); if (!pk || r.wo && !r.learned) return; const sc = (String(r.material || '').trim() ? 4 : 0) + (r.master ? 2 : 0) + (r.series === 'cnc' ? 0 : 1); if (!best[pk] || sc > best[pk].sc) best[pk] = { r, sc }; });
+    TB = {}; TB.raw = {}; Object.keys(best).forEach((pk) => { const r = best[pk].r, L = travBomOf(r); if (L.length) TB[pk] = L; else if (String(r.material || '').trim()) TB.raw[pk] = String(r.material).trim(); });
+    return TB; }
   // A part the assembly's own traveler makes (e.g. 1005965 op 010 "CUT … TO MAKE … SCREEN (10-1082)") is built on that traveler — no separate traveler for it (Paul, Dec 1).
   function madeInside(pn, cpn) { const R = midx[key(pn)] || [], ck = bomKey(cpn); return R.some((rt) => (rt.ops || []).some((o) => { const t = String(o.text || '').toUpperCase(); const m = /\bTO MAKE\b([^.]*(\.\d[^.]*)*)/.exec(t); return !!m && m[1].split(/[^A-Z0-9-]+/).some((w) => w && bomKey(w) === ck); })); }
-  function fabComps(pn) { const L = (store.sageBom || {})[bomKey(pn)] || [];
+  function fabComps(pn) { const L = travBom()[bomKey(pn)] || [];
     return L.filter((x) => x && x[0] && !/^LABOR/i.test(x[0]) && bomKey(x[0]) !== bomKey(pn) && (midx[key(x[0])] || []).length && !madeInside(pn, x[0])).map((x) => ({ pn: x[0], d: x[1] || '', per: Number(x[2]) || 1, rt: midx[key(x[0])][0] })); }
   function compOpen(cpn) { const k = bomKey(cpn), J = jobs().filter((j) => j.st !== 'complete' && bomKey(j.pn) === k).map((j) => ({ live: true, id: j.id, t: j.so, q: j.qty, where: W.where(j) }));
     return J.concat(paper().filter((x) => x.r.s === 'O' && bomKey(x.r.pn) === k).map((x) => ({ live: false, t: x.r.t, f: x.f, q: x.r.q }))); }
@@ -3665,7 +3687,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   function isCncPart(pn) { const L = store.logs.cnc; if (CNCPNk !== L || !CNCPN) { CNCPNk = L; CNCPN = {}; (L || []).forEach((r) => { if (r.pn && !/^N\/?A$/i.test(r.pn)) CNCPN[bomKey(r.pn)] = r.d || ''; }); W.ROUTINGS.forEach((r) => { if (r.series === 'cnc' && r.pn) CNCPN[bomKey(r.pn)] = CNCPN[bomKey(r.pn)] || r.name || ''; }); }
     return Object.prototype.hasOwnProperty.call(CNCPN, bomKey(pn)); }
   // Walks the Sage BOM down through sub-assemblies (filters → elements → pleat packs…) to find every CNC-made part and how many per top part
-  function cncComps(pn) { const B = store.sageBom || {}, out = {}, seen = {};
+  function cncComps(pn) { const B = travBom(), out = {}, seen = {};
     const walk = (k, mult, depth) => { if (depth > 4 || seen[k + '@' + depth]) return; seen[k + '@' + depth] = 1; (B[k] || []).forEach((x) => { if (!x || !x[0] || /^LABOR/i.test(x[0])) return; const ck = bomKey(x[0]), q = (Number(x[2]) || 1) * mult;
       if (isCncPart(x[0])) { const o = out[ck] = out[ck] || { pn: x[0], d: x[1] || CNCPN[ck] || '', per: 0 }; o.per += q; } else if (B[ck] && ck !== k && !(midx[key(x[0])] || []).some((r) => r.series !== 'cnc')) walk(ck, q, depth + 1); }); };
     // (a sub-part with its own traveler — a can, a base weldment — asks for its own CNC hardware, so it isn't counted twice)
@@ -3736,13 +3758,13 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   function prWho(y) { const ids = new Set(prHolders(y)); LANES.forEach((l) => openItems(l.id).forEach((x) => { if ((x.k === 'j' && y.job && x.ref === y.job) || ((x.k === 'p' || x.k === 'w') && String(x.ref) === String(y.so)) || (x.k === 'j' && store.jobs[x.ref] && String(store.jobs[x.ref].so) === String(y.so))) whoList(x).forEach((u) => ids.add(u)); }));
     if (y.by && y.by !== 'auto') ids.add(y.by); if (ui.user) ids.delete(ui.user.id); return Array.from(ids); }
   const cncMaster = (pn) => (midx[key(pn)] || []).find((r) => r.series === 'cnc') || null;
-  /* ---------- 📊 CNC stock levels: 12 months of travelers issued × the Sage bill of materials = how many of each CNC part the shop really uses.
+  /* ---------- 📊 CNC stock levels: 12 months of travelers issued × the traveler Material boxes = how many of each CNC part the shop really uses.
      Suggested minimum = 2 months of use, and never less than 2 of the biggest traveler (so one big pull never empties the shelf).
      On hand = Joseph's last count + CNC travelers closed since − parts handed out (✅ ready / pulled) since. ---------- */
   const dMs = (v) => { v = String(v || '').trim(); let m = v.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return Date.UTC(+m[1], m[2] - 1, +m[3]); m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/); if (m) return Date.UTC(m[3].length === 2 ? 2000 + +m[3] : +m[3], m[1] - 1, +m[2]); return 0; };
   const up10 = (n) => Math.ceil(n / 10) * 10;
   let CU = null, CUk = null;
-  function cncUsage() { const lx = store.logx || {}, k = [store.logs.metal, store.logs.filter, store.logs.final, store.logs.cnc, lx.metal, lx.filter, lx.final, lx.cnc, store.sageBom]; if (CU && CUk && k.every((v, i) => v === CUk[i])) return CU; CUk = k;
+  function cncUsage() { const lx = store.logx || {}, k = [store.logs.metal, store.logs.filter, store.logs.final, store.logs.cnc, lx.metal, lx.filter, lx.final, lx.cnc, travBom()]; if (CU && CUk && k.every((v, i) => v === CUk[i])) return CU; CUk = k;
     const since = Date.now() - 365 * DAY, seen = {}, use = {}, made = {}; let first = Date.now();
     const add = (f, t, pn, q, at) => { if (!t || !pn || !(q > 0) || !at || at < since || seen[f + t]) return; seen[f + t] = 1; if (at < first) first = at;
       cncComps(pn).forEach((c) => { const n = Math.round(c.per * q), u = use[bomKey(c.pn)] = use[bomKey(c.pn)] || { pn: c.pn, d: c.d, used: 0, trav: 0, max: 0, by: {} }; u.used += n; u.trav += 1; if (n > u.max) u.max = n; u.by[pn] = (u.by[pn] || 0) + n; }); };
@@ -3780,7 +3802,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
         : '<p class="small muted">' + (C.length ? 'This part uses ' + C.map((c) => c.pn).join(', ') + ' from CNC. Not requested yet.' : 'No CNC parts on the bill of materials. Need hardware anyway? Tap Request.') + '</p>') + '</div>'; }
   // The agent: every traveler issued in the last 3 weeks (tablet or Paul's log) gets its CNC parts requested once, from the Sage BOM
   let prAutoT = 0, prSeen = false;
-  function partAuto() { if (!ui.user || ui.tv || store.mode !== 'shared' || !store.partreq || !store.sageBom || !store.logs.metal || Date.now() - prAutoT < 60000) return; prAutoT = Date.now(); loadBought(); try { prSync(); } catch (e) {}
+  function partAuto() { if (!ui.user || ui.tv || store.mode !== 'shared' || !store.partreq || !W.ROUTINGS.length || !store.logs.metal || Date.now() - prAutoT < 60000) return; prAutoT = Date.now(); loadBought(); try { prSync(); } catch (e) {}
     const since = Date.now() - 21 * DAY, fresh = Date.now() - 2 * DAY, src = [];
     jobs().forEach((j) => { if (j.st !== 'complete' && !j.parent && (j.rel.at || 0) >= since) src.push({ so: j.so, ppn: j.pn, qty: j.qty, job: j.id, due: j.due || '', at: j.rel.at || 0 }); });
     ['metal', 'filter', 'final'].forEach((f) => (store.logs[f] || []).forEach((r) => { const t = r.i ? ts(r.i) : 0; if (r.s === 'O' && t >= since && !store.jobs['so-' + r.t]) src.push({ so: r.t, ppn: r.pn, qty: Number(r.q) || 0, job: '', due: r.u || '', at: t }); }));
@@ -4160,11 +4182,11 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   }
   // Parts list from the Sage bill of materials: part numbers and quantities only. Never prices or costs.
   function sageParts(pn) {
-    const B = store.sageBom || {}, k = String(pn || '').toUpperCase(), L = B[k] || B[pn];
-    const parents = Object.keys(B).filter((p) => (B[p] || []).some((c) => String(c[0]).toUpperCase() === k));
+    const B = travBom(), k = bomKey(pn), L = B[k];
+    const parents = Object.keys(B).filter((p) => p !== 'raw' && (B[p] || []).some((c) => bomKey(c[0]) === k));
     if (!L && !parents.length) return '';
-    return '<div class="panel" style="margin-bottom:12px"><h3>Parts list from Sage</h3>' + (L ? '<div class="tbl-wrap"><table><tr><th>Part</th><th>Description</th><th class="num">Qty per</th></tr>' + L.map((c) => '<tr><td class="mono">' + esc(c[0]) + '</td><td>' + esc(c[1] || '') + '</td><td class="num">' + esc(c[2] == null ? '' : c[2]) + '</td></tr>').join('') + '</table></div>' : '') +
-      (parents.length ? '<p class="small">Goes into: ' + parents.map((x) => '<span class="mono chip">' + esc(x) + '</span>').join(' ') + '</p>' : '') + '<p class="small muted">From the Sage bill of materials' + (store.sageAt ? ', read ' + esc(store.sageAt) : '') + '. If it does not match the traveler, tell a supervisor.</p></div>';
+    return '<div class="panel" style="margin-bottom:12px"><h3>Parts list — from the Material box on the traveler</h3>' + (L ? '<div class="tbl-wrap"><table><tr><th>Part</th><th>Description</th><th class="num">Qty per</th></tr>' + L.map((c) => '<tr><td class="mono">' + esc(c[0]) + '</td><td>' + esc(c[1] || '') + '</td><td class="num">' + esc(c[2] == null ? '' : c[2]) + '</td></tr>').join('') + '</table></div>' : '') +
+      (parents.length ? '<p class="small">Goes into: ' + parents.map((x) => '<span class="mono chip">' + esc(x) + '</span>').join(' ') + '</p>' : '') + '<p class="small muted">Read from the Material box on the front page of the master traveler. Qty per is 1 unless a step on the traveler says how many. The Sage bill of materials is not used.</p></div>';
   }
   function cncDocs(r) {
     if (!r || r.series !== 'cnc') return '';
