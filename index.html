@@ -1589,7 +1589,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-02 07:20';
+  const APP_BUILD = '2026-12-02 07:40';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3670,8 +3670,14 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     return out; }
   function travBom() { const k = W.ROUTINGS.length + ':' + (store.rtVer || 0); if (TB && TBk === k) return TB; TBk = k; const best = {};
     W.ROUTINGS.forEach((r) => { const pk = r && bomKey(r.pn); if (!pk || r.wo && !r.learned) return; const sc = (String(r.material || '').trim() ? 4 : 0) + (r.master ? 2 : 0) + (r.series === 'cnc' ? 0 : 1); if (!best[pk] || sc > best[pk].sc) best[pk] = { r, sc }; });
-    TB = {}; TB.raw = {}; Object.keys(best).forEach((pk) => { const r = best[pk].r, L = travBomOf(r); if (L.length) TB[pk] = L; else if (String(r.material || '').trim()) TB.raw[pk] = String(r.material).trim(); });
+    TB = {}; Object.defineProperty(TB, 'raw', { value: {}, enumerable: false }); Object.defineProperty(TB, 'pn', { value: {}, enumerable: false }); Object.keys(best).forEach((pk) => { const r = best[pk].r, L = travBomOf(r); TB.pn[pk] = r.pn; if (L.length) TB[pk] = L; else if (String(r.material || '').trim()) TB.raw[pk] = String(r.material).trim(); });
     return TB; }
+  // The database keeps a copy so the build sheet, pack orders (inventory) and costs use the same traveler parts lists. Sent only when it changed.
+  let TBput = 0;
+  async function travBomPush() { if (!window.WT_SB || !ui.user || Date.now() - TBput < 10 * 60000 || W.ROUTINGS.length < 500) return; TBput = Date.now();
+    const B = travBom(), rows = []; Object.keys(B).sort().forEach((k) => B[k].forEach((c) => rows.push([B.pn[k] || k, c[0], c[2], c[3], c[1] || ''])));
+    const js = JSON.stringify(rows); let h = 5381; for (let i = 0; i < js.length; i++) h = ((h * 33) ^ js.charCodeAt(i)) >>> 0; const hash = h.toString(36) + ':' + rows.length;
+    try { const cur = await window.WT_SB.rpc('trav_bom_hash'); if (cur.data === hash) return; const r = await window.WT_SB.rpc('trav_bom_put', { p_hash: hash, p_rows: rows, p_by: ui.user.id }); if (r.error) console.warn('trav_bom_put', r.error.message); } catch (e) { /* next time */ } }
   // A part the assembly's own traveler makes (e.g. 1005965 op 010 "CUT … TO MAKE … SCREEN (10-1082)") is built on that traveler — no separate traveler for it (Paul, Dec 1).
   function madeInside(pn, cpn) { const R = midx[key(pn)] || [], ck = bomKey(cpn); return R.some((rt) => (rt.ops || []).some((o) => { const t = String(o.text || '').toUpperCase(); const m = /\bTO MAKE\b([^.]*(\.\d[^.]*)*)/.exec(t); return !!m && m[1].split(/[^A-Z0-9-]+/).some((w) => w && bomKey(w) === ck); })); }
   function fabComps(pn) { const L = travBom()[bomKey(pn)] || [];
@@ -3802,7 +3808,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
         : '<p class="small muted">' + (C.length ? 'This part uses ' + C.map((c) => c.pn).join(', ') + ' from CNC. Not requested yet.' : 'No CNC parts on the bill of materials. Need hardware anyway? Tap Request.') + '</p>') + '</div>'; }
   // The agent: every traveler issued in the last 3 weeks (tablet or Paul's log) gets its CNC parts requested once, from the Sage BOM
   let prAutoT = 0, prSeen = false;
-  function partAuto() { if (!ui.user || ui.tv || store.mode !== 'shared' || !store.partreq || !W.ROUTINGS.length || !store.logs.metal || Date.now() - prAutoT < 60000) return; prAutoT = Date.now(); loadBought(); try { prSync(); } catch (e) {}
+  function partAuto() { if (!ui.user || ui.tv || store.mode !== 'shared' || !store.partreq || !W.ROUTINGS.length || !store.logs.metal || Date.now() - prAutoT < 60000) return; prAutoT = Date.now(); travBomPush(); loadBought(); try { prSync(); } catch (e) {}
     const since = Date.now() - 21 * DAY, fresh = Date.now() - 2 * DAY, src = [];
     jobs().forEach((j) => { if (j.st !== 'complete' && !j.parent && (j.rel.at || 0) >= since) src.push({ so: j.so, ppn: j.pn, qty: j.qty, job: j.id, due: j.due || '', at: j.rel.at || 0 }); });
     ['metal', 'filter', 'final'].forEach((f) => (store.logs[f] || []).forEach((r) => { const t = r.i ? ts(r.i) : 0; if (r.s === 'O' && t >= since && !store.jobs['so-' + r.t]) src.push({ so: r.t, ppn: r.pn, qty: Number(r.q) || 0, job: '', due: r.u || '', at: t }); }));
@@ -4183,7 +4189,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   // Parts list from the Sage bill of materials: part numbers and quantities only. Never prices or costs.
   function sageParts(pn) {
     const B = travBom(), k = bomKey(pn), L = B[k];
-    const parents = Object.keys(B).filter((p) => p !== 'raw' && (B[p] || []).some((c) => bomKey(c[0]) === k));
+    const parents = Object.keys(B).filter((p) => (B[p] || []).some((c) => bomKey(c[0]) === k)).map((p) => B.pn[p] || p);
     if (!L && !parents.length) return '';
     return '<div class="panel" style="margin-bottom:12px"><h3>Parts list — from the Material box on the traveler</h3>' + (L ? '<div class="tbl-wrap"><table><tr><th>Part</th><th>Description</th><th class="num">Qty per</th></tr>' + L.map((c) => '<tr><td class="mono">' + esc(c[0]) + '</td><td>' + esc(c[1] || '') + '</td><td class="num">' + esc(c[2] == null ? '' : c[2]) + '</td></tr>').join('') + '</table></div>' : '') +
       (parents.length ? '<p class="small">Goes into: ' + parents.map((x) => '<span class="mono chip">' + esc(x) + '</span>').join(' ') + '</p>' : '') + '<p class="small muted">Read from the Material box on the front page of the master traveler. Qty per is 1 unless a step on the traveler says how many. The Sage bill of materials is not used.</p></div>';
