@@ -1589,7 +1589,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-02 08:15';
+  const APP_BUILD = '2026-12-02 10:55';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -5276,6 +5276,8 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     // ops named in the saved order take its sequence; any others keep their place relative to their neighbor
     const named = keep.filter((e) => anchor(e) != null).sort((a, b) => anchor(a) - anchor(b));
     let q = 0; rt.ops = keep.map((e) => (anchor(e) != null ? named[q++].o : e.o));
+    // renum: op numbers stay lowest → highest down the page; the step words move (Ed, 1003375, Dec 2). n0 = the number on the old paper master.
+    if (x.renum) { const nums = rt.ops.map((o) => String(o.n)).sort(); rt.ops = rt.ops.map((o, k) => (nums[k] === String(o.n) ? o : Object.assign({}, o, { n: nums[k], n0: o.n }))); }
   }
   function saveOpOrder(rt, order) {
     const names = rt.ops.map((o) => String(o.n)), ord = order.filter((n) => names.indexOf(n) >= 0);
