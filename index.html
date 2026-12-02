@@ -1589,7 +1589,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-02 10:55';
+  const APP_BUILD = '2026-12-02 12:30';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3121,7 +3121,45 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     return '<div class="card" style="padding:10px 12px;margin-bottom:8px"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><b>' + esc(new Date(x.leave).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })) + ' · ' + esc(nm(x.by)) + '</b><span class="small">Left ' + hmT(x.leave) + ' → ' + (x.back ? 'back ' + hmT(x.back) : '<b>on the road</b>') + ' · ' + fDur(out) + (mi != null ? ' · ' + mi + ' mi' : '') + '</span></div>' +
       '<ol style="margin:6px 0 0 18px;padding:0">' + S.map((s) => '<li class="small">' + (s.addr ? (s.geo || /\d/.test(s.addr) ? '<a href="https://maps.google.com/?q=' + encodeURIComponent(s.geo || s.addr) + '" target="_blank" rel="noopener">' + esc(s.addr) + '</a>' : esc(s.addr)) : '<span class="muted">no address</span>') + (s.why ? ' — ' + esc(s.why) : '') + ' · ' + (s.arr ? 'in ' + hmT(s.arr) : '—') + (s.dep ? ' · out ' + hmT(s.dep) + ' (' + fDur(s.dep - s.arr) + ')' : '') + '</li>').join('') + '</ol>' +
       (x.note ? '<p class="small" style="margin:6px 0 0">📝 ' + esc(x.note) + '</p>' : '') + (full && ui.user && (x.by === ui.user.id || ui.user.role === 'manager') ? '<div style="text-align:right"><button class="btn sm" data-a="trDel" data-id="' + esc(x.id) + '">Remove this run</button></div>' : '') + '</div>'; }
-  function renderDrive() { const u = ui.user; let h = '<div class="head"><div><h1>🚚 Driver' + (u && isDriver(u) ? ' · ' + esc(u.name) : '') + '</h1><p class="muted">Every run out of the shop: when you leave, each stop by address with the time you get there and leave, and when you are back.</p></div></div>';
+  // Simple driver screen (Bill, Dec 2): one big button at a time. Where to → I got there → going somewhere else / back at the shop. Forgot? "I already went".
+  const trDv = (id) => (ui.trDraft || {})[id] || '';
+  const trKeep = () => { ['tr-where', 'tr-why'].forEach((id) => { const n = document.getElementById(id); if (n) (ui.trDraft = ui.trDraft || {})[id] = n.value; }); };
+  setInterval(() => { if (ui.view === 'drive') trKeep(); }, 1000);
+  const TR_WHY = ['Pick up parts', 'Drop off parts', 'Pick up material', 'Post office / bank', 'Other'];
+  const bigBtn = (a, label, cls, extra) => '<button class="btn ' + (cls || 'primary go') + '" style="width:100%;padding:22px;font-size:1.35em;margin:8px 0;display:block" data-a="' + a + '"' + (extra || '') + '>' + label + '</button>';
+  function trWhereForm(title, go) { const P = trPlaces();
+    return '<div class="card" style="padding:14px;margin-bottom:12px"><h2 style="margin:0 0 8px">' + title + '</h2>' +
+      (P.length ? '<div class="row" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">' + P.slice(0, 8).map((p) => '<button class="btn" style="padding:12px 14px" data-a="trChip" data-t="tr-where" data-v="' + esc(p.a) + '">' + esc(p.a.length > 30 ? p.a.slice(0, 28) + '…' : p.a) + '</button>').join('') + '</div>' : '') +
+      '<input id="tr-where" class="field tr-f" value="' + esc(trDv('tr-where')) + '" style="width:100%;font-size:1.2em;padding:12px" placeholder="Company name or address" autocomplete="off" list="tr-pl">' +
+      '<div class="row" style="gap:8px;flex-wrap:wrap;margin:10px 0 4px">' + TR_WHY.map((w) => '<button class="btn sm" data-a="trChip" data-t="tr-why" data-v="' + esc(w) + '">' + w + '</button>').join('') + '</div>' +
+      '<input id="tr-why" class="field tr-f" value="' + esc(trDv('tr-why')) + '" style="width:100%" placeholder="What for? (optional)" autocomplete="off">' + bigBtn(go, '🚚 Go') + '<button class="btn sm" data-a="trForm" data-v="">Cancel</button></div>'; }
+  function trPastForm() { const t = new Date(), hh = (d) => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    return '<div class="card" style="padding:14px;margin-bottom:12px"><h2 style="margin:0 0 8px">✍ Write down a trip you already made</h2>' + trWhereForm('', '').replace(/^<div class="card"[^>]*><h2[^>]*><\/h2>/, '').replace(/<button class="btn primary go"[\s\S]*$/, '') +
+      '<div class="row" style="gap:12px;flex-wrap:wrap;margin-top:8px"><label>Left the shop at<input id="tr-pl0" type="time" class="field" value="' + hh(new Date(t - 3600000)) + '"></label><label>Back at the shop at<input id="tr-pl1" type="time" class="field" value="' + hh(t) + '"></label></div>' +
+      bigBtn('trPastSave', '💾 Save this trip') + '<button class="btn sm" data-a="trForm" data-v="">Cancel</button></div>'; }
+  function trSimple(u) { const x = trOpenOf(u.id), F = ui.trForm || '';
+    if (F === 'past') return trPastForm();
+    if (!x) return F === 'go' ? trWhereForm('Where are you going?', 'trGo') : bigBtn('trForm', '🚚 I’m leaving the shop', '', ' data-v="go"') + bigBtn('trForm', '✍ I already went — write it down', 'btn', ' data-v="past"');
+    const s = x.stops[x.stops.length - 1] || {};
+    if (F === 'go' || !s.addr) return '<div class="banner ok"><div><b>🚚 Left the shop ' + hmT(x.leave) + '</b> · ' + fDur(Date.now() - x.leave) + ' ago</div></div>' + trWhereForm(x.stops.length > 1 || s.arr ? 'Where are you going next?' : 'Where are you going?', 'trGo') + bigBtn('trBack', '🏁 I’m back at the shop', 'btn');
+    let h = '<div class="card" style="padding:14px;margin-bottom:12px;text-align:center"><div class="small muted">Left the shop ' + hmT(x.leave) + ' · ' + fDur(Date.now() - x.leave) + '</div><div style="font-size:1.5em;font-weight:800;margin:6px 0">' + (s.arr ? '📍 At ' : '🚚 Driving to ') + esc(s.addr) + '</div>' + (s.why ? '<div class="muted">' + esc(s.why) + '</div>' : '') + (s.arr ? '<div class="small">Got there ' + hmT(s.arr) + '</div>' : '') + '</div>';
+    if (!s.arr) h += bigBtn('trArr', '📍 I got there', 'primary go', ' data-k="' + (x.stops.length - 1) + '"') + bigBtn('trBack', '🏁 I’m back at the shop', 'btn');
+    else h += bigBtn('trForm', '🚚 Going somewhere else', 'primary go', ' data-v="go"') + bigBtn('trBack', '🏁 I’m back at the shop', 'primary go');
+    return h; }
+  function trAct2(a, d) { const u = ui.user; if (!u) return need(); const now = Date.now(), val = (id) => { const n = document.getElementById(id); return n ? String(n.value || '').trim() : ''; };
+    if (a === 'trForm') { ui.trForm = d.v || ''; ui.trDraft = {}; render(); if (d.v) setTimeout(() => { const n = document.getElementById('tr-where'); if (n) n.focus(); }, 80); return; }
+    if (a === 'trChip') { const n = document.getElementById(d.t); if (n) n.value = d.v; trKeep(); return; }
+    if (a === 'trGo') { const w = val('tr-where'), why = val('tr-why'); if (!w) return toast('Tap a place or type where you are going.', 'bad');
+      let x = trOpenOf(u.id); if (!x) x = { id: 'tr-' + now.toString(36) + Math.random().toString(36).slice(2, 5), by: u.id, at: now, leave: now, back: null, odo0: '', odo1: '', note: '', stops: [] };
+      const l = x.stops[x.stops.length - 1]; if (l && !l.addr) x.stops.pop(); else if (l && l.arr && !l.dep) l.dep = now;
+      x.stops.push({ addr: w, why, arr: null, dep: null }); ui.trForm = ''; ui.trDraft = {}; trSave(x); toast('🚚 Going to ' + w); return render(); }
+    if (a === 'trPastSave') { const w = val('tr-where'), why = val('tr-why'), t0 = val('tr-pl0'), t1 = val('tr-pl1'); if (!w) return toast('Tap a place or type where you went.', 'bad');
+      const at = (hm) => { const [H, M] = hm.split(':').map(Number), dt = new Date(); dt.setHours(H || 0, M || 0, 0, 0); return dt.getTime(); }, lv = at(t0), bk = at(t1);
+      if (!(bk > lv)) return toast('Back time has to be after the leave time.', 'bad');
+      const x = { id: 'tr-' + now.toString(36) + Math.random().toString(36).slice(2, 5), by: u.id, at: now, leave: lv, back: bk, odo0: '', odo1: '', note: 'Written down after the trip', late: true, stops: [{ addr: w, why, arr: null, dep: null }] };
+      ui.trForm = ''; ui.trDraft = {}; trSave(x); toast('💾 Trip saved'); return render(); }
+  }
+  function renderDrive() { const u = ui.user; let h = '<div class="head"><div><h1>🚚 Driver' + (u && isDriver(u) ? ' · ' + esc(u.name) : '') + '</h1><p class="muted">' + (u && isDriver(u) ? 'Tap the big green button when you leave, when you get there, and when you are back.' : 'Every run out of the shop: where, when he left, got there and got back.') + '</p></div></div>';
     if (!u) return h + '<button class="btn primary" data-m="login">Sign in</button>';
     const me = isDriver(u), x = trOpenOf(u.id), P = trPlaces();
     if (me) { const J = Object.values(store.jobs || {}).filter((j) => j.st !== 'complete');
@@ -3129,7 +3167,8 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
         FILLS.map((f) => { const j = J.find((q) => U(q.pn) === f[0]); return j ? '<button class="btn go" data-a="trJob" data-id="' + esc(j.id) + '">' + f[2] + ' · #' + esc(j.so) + ' (' + j.qty + ')</button>' : '<button class="btn" data-m="buildTrav" data-pn="' + f[0] + '" data-qty="100" data-desc="' + esc(f[1]) + '">' + f[2] + ' · start 100</button>'; }).join('') +
         '</div><p class="small muted" style="margin:6px 0 0">Filling bottles: open the traveler and tap <b>＋ Add the next step</b> for each thing you do — get the jugs, fill, cap, label, box. Add a photo. That becomes the instructions for next time.</p></div>'; }
     h += '<datalist id="tr-pl">' + P.slice(0, 60).map((p) => '<option value="' + esc(p.a) + '">').join('') + '</datalist>';
-    if (x) { const f = (k, ph, v, w) => '<input class="field tr-f" data-id="' + esc(x.id) + '" data-k="' + k + '" value="' + esc(v || '') + '" placeholder="' + esc(ph) + '" autocomplete="off"' + (k.indexOf('addr') > 0 ? ' list="tr-pl"' : '') + ' style="' + (w || 'width:100%') + '">';
+    if (me) h = h.replace('<div class="card" style="padding:10px 12px;margin-bottom:12px"><b>My work</b>', trSimple(u) + '<div class="card" style="padding:10px 12px;margin:16px 0 12px"><b>My work</b>');
+    else if (x) { const f = (k, ph, v, w) => '<input class="field tr-f" data-id="' + esc(x.id) + '" data-k="' + k + '" value="' + esc(v || '') + '" placeholder="' + esc(ph) + '" autocomplete="off"' + (k.indexOf('addr') > 0 ? ' list="tr-pl"' : '') + ' style="' + (w || 'width:100%') + '">';
       h += '<div class="banner ok"><div><b>🚚 On the road since ' + hmT(x.leave) + '</b> · ' + fDur(Date.now() - x.leave) + '</div></div><div class="card" style="padding:12px;margin-bottom:10px"><label class="small">Odometer leaving (optional)' + f('odo0', 'e.g. 48210', x.odo0, 'width:160px') + '</label>';
       x.stops.forEach((s, k) => { h += '<div style="border-top:1px solid var(--line);margin-top:10px;padding-top:10px"><b>Stop ' + (k + 1) + '</b>' + (s.arr ? ' · arrived ' + hmT(s.arr) : '') + (s.dep ? ' · left ' + hmT(s.dep) : '') +
         '<label class="small">Address or place' + f('s' + k + '.addr', '123 Main St, Burbank — or the company name', s.addr) + '</label>' +
@@ -3138,7 +3177,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
         (!s.arr ? '<button class="btn primary go" data-a="trArr" data-k="' + k + '">📍 I’m here — arrived</button><button class="btn" data-a="trGeo" data-k="' + k + '">📡 Use my location</button>' + (x.stops.length > 1 ? '<button class="btn sm" data-a="trRm" data-k="' + k + '">✕</button>' : '') : !s.dep ? '<button class="btn primary go" data-a="trDep" data-k="' + k + '">➡ Leaving here</button>' : '') + '</div></div>'; });
       h += '<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn" data-a="trAdd">＋ Next stop</button><button class="btn primary go" data-a="trBack">🏁 Back at the shop</button></div>' +
         '<div class="grid2" style="margin-top:10px"><label class="small">Odometer back (optional)' + f('odo1', 'e.g. 48262', x.odo1) + '</label><label class="small">Notes' + f('note', 'Traffic, waited 30 min, part not ready…', x.note) + '</label></div></div>'; }
-    else h += '<button class="btn primary go" style="width:100%;padding:18px;font-size:1.2em;margin-bottom:12px" data-a="trLeave">🚚 Leaving the shop now</button>';
+    else if (!me) h += '<button class="btn primary go" style="width:100%;padding:18px;font-size:1.2em;margin-bottom:12px" data-a="trLeave">🚚 Leaving the shop now</button>';
     const all = trAll().filter((t) => (u.role === 'manager' || W.isApprover(u) ? true : t.by === u.id) && t !== x), today = ymd(Date.now()), wk = Date.now() - 7 * DAY,
       tw = all.filter((t) => t.leave > wk && t.back), tot = tw.reduce((a, t) => a + (t.back - t.leave), 0);
     h += '<h2 style="margin-top:14px">Runs</h2><p class="small muted">Last 7 days: ' + tw.length + ' run' + (tw.length === 1 ? '' : 's') + ' · ' + fDur(tot) + ' on the road · ' + tw.reduce((a, t) => a + (t.stops || []).length, 0) + ' stops.</p>' +
@@ -5326,6 +5365,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     if (d.a === 'raceAgain') { ui.raceEl = null; return render(); }
     if (d.a === 'pzOther') { const m = ui.modal, tx = (($('#pz-other') || {}).value || '').trim(); if (!m || m.type !== 'pause') return; if (tx.length < 3) return toast('Type why you are pausing.', 'bad'); if (run(m.job, 'pause', { i: m.i, reason: tx.slice(0, 200) })) closeModal(); return; }
     if (d.a === 'dkTab') { (ui.dk = ui.dk || {}).tab = d.v; ui.dk.cur = ''; return render(); }
+    if (/^tr(Form|Chip|Go|PastSave)$/.test(d.a || '')) return trAct2(d.a, d);
     if (/^tr(Leave|Arr|Dep|Place|Add|Rm|Back|Del|Geo)$/.test(d.a || '')) return trAct(d.a, d);
     if (d.a === 'trJob') return openJob(d.id);
     if (d.a === 'dkNew') return dkNew(d.v);
