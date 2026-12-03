@@ -1589,7 +1589,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-03 07:10';
+  const APP_BUILD = '2026-12-03 10:40';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3714,7 +3714,9 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     return TB; }
   // The database keeps a copy so the build sheet, pack orders (inventory) and costs use the same traveler parts lists. Sent only when it changed.
   let TBput = 0;
-  async function travBomPush() { if (!window.WT_SB || !ui.user || Date.now() - TBput < 10 * 60000 || W.ROUTINGS.length < 500) return; TBput = Date.now();
+  // phones and shop tablets never do this heavy job (it froze Bill's iPhone for seconds, Dec 3) — office PCs keep the copy current
+  const isPhoneish = () => /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent || '') || Math.min(screen.width || 9999, screen.height || 9999) < 600;
+  async function travBomPush() { if (isPhoneish() || !window.WT_SB || !ui.user || Date.now() - TBput < 10 * 60000 || W.ROUTINGS.length < 500) return; TBput = Date.now();
     const B = travBom(), rows = []; Object.keys(B).sort().forEach((k) => B[k].forEach((c) => rows.push([B.pn[k] || k, c[0], c[2], c[3], c[1] || ''])));
     const js = JSON.stringify(rows); let h = 5381; for (let i = 0; i < js.length; i++) h = ((h * 33) ^ js.charCodeAt(i)) >>> 0; const hash = h.toString(36) + ':' + rows.length;
     try { const cur = await window.WT_SB.rpc('trav_bom_hash'); if (cur.data === hash) return; const r = await window.WT_SB.rpc('trav_bom_put', { p_hash: hash, p_rows: rows, p_by: ui.user.id }); if (r.error) console.warn('trav_bom_put', r.error.message); } catch (e) { /* next time */ } }
@@ -3849,7 +3851,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
         : '<p class="small muted">' + (C.length ? 'This part uses ' + C.map((c) => c.pn).join(', ') + ' from CNC. Not requested yet.' : 'No CNC parts on the bill of materials. Need hardware anyway? Tap Request.') + '</p>') + '</div>'; }
   // The agent: every traveler issued in the last 3 weeks (tablet or Paul's log) gets its CNC parts requested once, from the Sage BOM
   let prAutoT = 0, prSeen = false;
-  function partAuto() { if (!ui.user || ui.tv || store.mode !== 'shared' || !store.partreq || !W.ROUTINGS.length || !store.logs.metal || Date.now() - prAutoT < 60000) return; prAutoT = Date.now(); travBomPush(); loadBought(); try { prSync(); } catch (e) {}
+  function partAuto() { if (!ui.user || ui.tv || store.mode !== 'shared' || !store.partreq || !W.ROUTINGS.length || !store.logs.metal || Date.now() - prAutoT < 60000) return; prAutoT = Date.now(); travBomPush(); if (/iPhone|iPod/i.test(navigator.userAgent || '') || Math.min(screen.width || 9999, screen.height || 9999) < 500) return; // phones: tablets and PCs make the CNC requests loadBought(); try { prSync(); } catch (e) {}
     const since = Date.now() - 21 * DAY, fresh = Date.now() - 2 * DAY, src = [];
     jobs().forEach((j) => { if (j.st !== 'complete' && (!j.parent || j.subOf) && (j.rel.at || 0) >= since) src.push({ so: j.so, ppn: j.pn, qty: j.qty, job: j.id, due: j.due || '', at: j.rel.at || 0 }); });
     ['metal', 'filter', 'final'].forEach((f) => (store.logs[f] || []).forEach((r) => { const t = r.i ? ts(r.i) : 0; if (r.s === 'O' && t >= since && !store.jobs['so-' + r.t]) src.push({ so: r.t, ppn: r.pn, qty: Number(r.q) || 0, job: '', due: r.u || '', at: t }); }));
