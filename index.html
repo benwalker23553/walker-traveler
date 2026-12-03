@@ -1000,6 +1000,9 @@ window.WT_ESP = [
     return out.filter((x, i) => out.indexOf(x) === i); }
   // Welding areas work like final assembly: start, weld, Done (+ photo), supervisor signs and it goes to paint. No setup / first-article steps.
   const quickSt = (st) => st === 'weld' || st === 'spot' || st === 'fweld';
+  // Paint and wash: no first article (Ben, Dec 3) — do the parts, tap Done.
+  const noFaSt = (st) => st === 'powder' || st === 'wash';
+  const quickGo = (st) => quickSt(st) || noFaSt(st);
   const shipOk = (job) => !!(job.ship && String(job.ship.po || '').trim() && String(job.ship.sales || '').trim());
   function newJob(p, ctx) {
     const r = routing(p.rid);
@@ -1107,7 +1110,7 @@ window.WT_ESP = [
       case 'startStep': {
         // Final assembly / packaging: like the paper Form 9-3 — operator does the step, then an inspector signs it. No setup or first article.
         op = guard(job, i, ctx); if (['ready', 'setup', 'setup_done'].indexOf(op.st) < 0) fail('This step is already started.');
-        if (!(job.final || isFinal(routing(job.rid)) || quickSt(op.station))) fail('Use Start setup on this traveler.');
+        if (!(job.final || isFinal(routing(job.rid)) || quickGo(op.station))) fail('Use Start setup on this traveler.');
         if (job.blocked) fail('Not ready to run: ' + job.blocked.reason + '.');
         touch(job, i, ctx); seg(op, null, ctx); if (!op.setup) op.setup = { by: ctx.u.id, at: ctx.at, vals: {}, none: true };
         op.firstWaived = true; op.midWaived = true; op.st = 'running'; seg(op, 'run', ctx);
@@ -1555,7 +1558,7 @@ window.WT_ESP = [
     return t;
   }
 
-  root.WT = { sendable, inbound, nowAt, parseSerials, quickSt, STATIONS, ROUTINGS, ISSUES, DEFAULT_CFG, PAUSE_REASONS, HOLD_REASONS, BLOCK_REASONS, DISPOSITIONS, ST_LABEL, clone, routing, station, isApprover, paperFresh, transOk, opBusy, canDispose, sideOf, covers, newJob, act, gate, finalDest, opLocked, selfClose, closesSelf, batchStep, CREW_TASKS, CREW_GROUPS, CREW_FIRST, crewOpen, isSetupStep, bucket, nextAction, where, blocking, goodDone, dur, approvalWait, totals, isFinal, shipOk, workMs, isWorking, lastShiftEnd, setShift, shiftText, openHolds, openCheck, unmoved, moved, sendable, inbound, midTarget, totalScrap };
+  root.WT = { sendable, inbound, nowAt, parseSerials, quickSt, noFaSt, quickGo, STATIONS, ROUTINGS, ISSUES, DEFAULT_CFG, PAUSE_REASONS, HOLD_REASONS, BLOCK_REASONS, DISPOSITIONS, ST_LABEL, clone, routing, station, isApprover, paperFresh, transOk, opBusy, canDispose, sideOf, covers, newJob, act, gate, finalDest, opLocked, selfClose, closesSelf, batchStep, CREW_TASKS, CREW_GROUPS, CREW_FIRST, crewOpen, isSetupStep, bucket, nextAction, where, blocking, goodDone, dur, approvalWait, totals, isFinal, shipOk, workMs, isWorking, lastShiftEnd, setShift, shiftText, openHolds, openCheck, unmoved, moved, sendable, inbound, midTarget, totalScrap };
 })(typeof window !== 'undefined' ? window : globalThis);
 
 </script>
@@ -1589,7 +1592,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-03 10:50';
+  const APP_BUILD = '2026-12-03 11:40';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3608,6 +3611,8 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     if (floor !== 'filter' && !/\b(DRILL|PUNCH|BEAD)\b/.test(T) && (/CLEAN|DEGREAS|WASHER/.test(L) || (!L && /\b(DEGREASE|ULTRASONIC|PARTS WASHER|WASH (ALL )?PARTS|CLEAN AND RINSE)\b/.test(T)))) return 'wash';
     if (floor !== 'filter' && !/WELD|POWDER|PAINT/.test(L) && !/\b(DRILL|PUNCH|BEAD)\b/.test(T) && /\b(GLUE|ADHESIVE|SILENCING MATERIAL|SILENCER MATERIAL)\b/.test(T)) return 'glue';
     if (/FINAL ASSY|FINAL ASSEMBLY/.test(L)) return floor === 'filter' ? 'qc' : 'pack';
+    // Finished parts go to final assembly stock (Ben, Dec 3) — not back to the metal department.
+    if (floor !== 'filter' && /STOCK ?ROOM|COMPONENT STOCK|FINISHED STOCK|TO STOCK\b/.test(L + ' ' + T)) return 'pack';
     if (floor === 'filter') return /PLEAT/.test(key(kind)) || /MACHINE ?# ?(528|336)/.test(L) ? 'pleat' : 'pot';
     return 'metal';
   }
@@ -3624,8 +3629,10 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     const floor = guessFloor(m), wfl = weldFloor(m);
     return { id: 'M:' + m.f, master: true, anyDest: true, floor, pn: m.pn, wpn: m.wpn, name: m.name || m.kind, kind: m.kind, form: m.fa ? 'FORM 9-3 · Final Assembly Traveler' : 'FORM 117 · Traveler # and Traveler', fa: !!m.fa,
       travRev: m.tr || '—', travDate: m.td || '', dwgRev: m.dr || '—', dwgDate: '', customer: m.cu || 'N/A', material: m.mat || '', risk: '', moveTo: m.fa ? 'fg' : 'stage', pages: m.pg, file: m.f + '.pdf', extra: m.x || [], dw: String(m.f).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, ''),
-      ops: m.ops.map((o) => ({ n: o[0], station: mapStation(o[2], o[1], floor, m.kind, wfl), mach: [o[2] || '—'], text: o[1] })), docs: [] };
+      ops: paintToStock(m.ops.map((o) => ({ n: o[0], station: mapStation(o[2], o[1], floor, m.kind, wfl), mach: [o[2] || '—'], text: o[1] }))), docs: [] };
   }
+  // After paint the parts go into final assembly stock, not back to metal (Ben, Dec 3).
+  function paintToStock(ops) { const k = ops.length - 1; if (k > 0 && ops[k].station === 'metal' && ops[k - 1].station === 'powder') ops[k].station = 'pack'; return ops; }
   const RISK_NAME = { L: 'Low risk', M: 'Medium risk', H: 'High risk' };
   const ovr = (rid, tag) => { const x = rls().filter((r) => r.rid === rid && r.n === tag && r.status === 'approved').sort((a, b) => b.okAt - a.okAt)[0]; return x ? x.text : null; };
   // Risk set by a supervisor beats the color read from the PDF; same for every traveler of that part
@@ -3973,7 +3980,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
         if (!inc.length && ui.user) { const k = j.ops.findIndex((o) => o.st === 'ready'); if (k >= 0 && k < i && !W.opLocked(j, k) && !W.opLocked(j, i)) { msg += ' <b>Doing this step before op ' + esc(j.ops[k].n) + '?</b> Tap the button — the ' + j.ops[k].qtyIn + ' pcs come here and the step order is saved for next time.'; sec += '<button class="btn primary go" data-a="doFirst" data-job="' + id + '" data-i="' + i + '" data-k="' + k + '">⇄ Do this step now — before op ' + esc(j.ops[k].n) + '</button>'; } }
         if (inc.length || !main) main = inc.map((l) => l.to === op.station ? '<button class="btn primary go" data-m="receive" data-job="' + id + '" data-lot="' + esc(l.id) + '">Receive ' + esc(l.id) + ' · ' + l.qty + ' pcs</button>' : '<button class="btn primary" data-m="reroute" data-job="' + id + '" data-lot="' + esc(l.id) + '">' + esc(l.id) + ' went to ' + esc(W.station(l.to).name) + ' — send it to ' + esc(W.station(op.station).name) + '</button>').join(''); break; }
       case 'ready': case 'setup': case 'setup_done':
-        if ((FA || W.quickSt(op.station)) && !W.isSetupStep(j, i) && !j.blocked && !holds.length && !op.paused) { msg = W.quickSt(op.station) ? op.qtyIn + ' pcs here. Weld them, then tap <b>✔ Done</b> and take a photo of the welds / fixture. The supervisor signs and they go to ' + esc(W.station(W.finalDest(j, i)).name) + '.' : op.qtyIn + ' pcs here. Build it, then tap <b>✔ Done</b> — the inspector signs it.'; main = A('faDone', '✔ Done — all ' + (op.qtyIn - (op.scrap || 0)) + ' good', 'primary go') + A('startStep', '▶ Start (time this step)', ''); sec = M('block', 'Can’t start', 'sm'); break; }
+        if ((FA || W.quickGo(op.station)) && !W.isSetupStep(j, i) && !j.blocked && !holds.length && !op.paused) { msg = W.noFaSt(op.station) ? op.qtyIn + ' pcs here. ' + (op.station === 'powder' ? 'Paint' : 'Wash') + ' them, then tap <b>✔ Done</b>. No first article on this step. Next: ' + esc(W.station(W.finalDest(j, i)).name) + '.' : W.quickSt(op.station) ? op.qtyIn + ' pcs here. Weld them, then tap <b>✔ Done</b> and take a photo of the welds / fixture. The supervisor signs and they go to ' + esc(W.station(W.finalDest(j, i)).name) + '.' : op.qtyIn + ' pcs here. Build it, then tap <b>✔ Done</b> — the inspector signs it.'; main = A('faDone', '✔ Done — all ' + (op.qtyIn - (op.scrap || 0)) + ' good', 'primary go') + A('startStep', '▶ Start (time this step)', ''); sec = M('block', 'Can’t start', 'sm'); break; }
         if (W.isSetupStep(j, i) && !j.blocked) { msg = '<b>Setup step — no parts are run here.</b> ' + (op.st === 'setup' ? 'Setup running · ' + fDur(W.dur(op, 'setup', Date.now())) + '. Tap Setup done when it is ready.' : 'Do the setup, then tap Setup done. The ' + op.qtyIn + ' pcs go on to the next step, where the run starts.');
           main = op.st === 'setup' ? A('setupDone', '✔ Setup done — next step', 'primary go') : A('startSetup', 'Start setup', 'primary go') + A('setupDone', '✔ Setup already done — next step', ''); sec = M('block', 'Can’t start', 'sm'); break; }
         if (op.st === 'setup') { msg = 'Setup running · ' + fDur(W.dur(op, 'setup', Date.now())); main = M('setup', 'Finish setup'); break; }
@@ -3990,7 +3997,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
         { const sa = W.moved(j, i), nx = j.ops[i + 1]; if (sa) msg += ' <b>' + sa + ' pcs already sent ahead.</b>'; if (W.inbound(j, i)) msg += ' More parts are still coming from op ' + j.ops[i - 1].n + '.';
           if (W.sendable(j, i) > 0 && !op.paused && nx) { msg += ' Done with some? Send them on so ' + esc(W.station(W.finalDest(j, i)).name) + ' can start while you keep running.'; main += M('move', '➜ Move some to op ' + esc(nx.n) + ' (' + esc(W.station(W.finalDest(j, i)).name) + ')', 'primary go'); } }
         if (W.quickSt(op.station) && W.inbound(j, i) && W.sendable(j, i) > 0) main += A('wBatch', '✔ Batch done — send ' + W.sendable(j, i) + ' to ' + esc(W.station(W.finalDest(j, i)).name), 'primary go');
-        main += ((FA || W.quickSt(op.station)) && !W.inbound(j, i) ? A('faDone', '✔ Done — all ' + (op.qtyIn - (op.scrap || 0)) + ' good', 'primary go') : '') + M('finish', FA || W.quickSt(op.station) ? 'Finish — some bad / short' : 'Finish operation', FA || W.quickSt(op.station) ? '' : 'primary');
+        main += ((FA || W.quickGo(op.station)) && !W.inbound(j, i) ? A('faDone', '✔ Done — all ' + (op.qtyIn - (op.scrap || 0)) + ' good', 'primary go') : '') + M('finish', FA || W.quickGo(op.station) ? 'Finish — some bad / short' : 'Finish operation', FA || W.quickGo(op.station) ? '' : 'primary');
         break;
       case 'fin_wait': if (W.quickSt(op.station)) { const np = (j.notes || []).filter((x) => x.photo && x.op === op.n).length; msg = 'Welded · ' + ((op.pend || {}).good || 0) + ' good. ' + (np ? '📷 ' + np + ' photo' + (np > 1 ? 's' : '') + ' on file.' : '<b>No weld photo yet.</b>') + ' Supervisor checks and signs — the parts go straight to ' + esc(W.station(W.finalDest(j, i)).name) + '.'; main = M('wSign', '✅ Supervisor: welds good — sign & send to ' + esc(W.station(W.finalDest(j, i)).name), 'primary go') + M('sign-final', 'Sign with notes / fail', ''); break; }
         msg = FA ? 'Step done. The inspector checks it and signs.' : 'Counts submitted. Parts stay here until a supervisor signs the operation closed.'; main = M('sign-final', FA ? '✍ Inspector: sign off this step' : '✍ Supervisor: closing signature'); break;
