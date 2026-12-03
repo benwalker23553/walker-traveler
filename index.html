@@ -1589,7 +1589,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-03 10:40';
+  const APP_BUILD = '2026-12-03 10:50';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3138,7 +3138,9 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     return '<div class="card" style="padding:14px;margin-bottom:12px"><h2 style="margin:0 0 8px">✍ Write down a trip you already made</h2>' + trWhereForm('', '').replace(/^<div class="card"[^>]*><h2[^>]*><\/h2>/, '').replace(/<button class="btn primary go"[\s\S]*$/, '') +
       '<div class="row" style="gap:12px;flex-wrap:wrap;margin-top:8px"><label>Left the shop at<input id="tr-pl0" type="time" class="field" value="' + hh(new Date(t - 3600000)) + '"></label><label>Back at the shop at<input id="tr-pl1" type="time" class="field" value="' + hh(t) + '"></label></div>' +
       bigBtn('trPastSave', '💾 Save this trip') + '<button class="btn sm" data-a="trForm" data-v="">Cancel</button></div>'; }
-  function trSimple(u) { const x = trOpenOf(u.id), F = ui.trForm || '';
+  function trSimple(u) { let x = trOpenOf(u.id); const F = ui.trForm || '';
+    // a run left open from an earlier day closes by itself, so every day starts clean (Ben, Dec 3)
+    if (x && ymd(x.leave) !== ymd(Date.now())) { const L = x.stops[x.stops.length - 1] || {}; x.back = L.dep || L.arr || x.leave; x.note = ((x.note ? x.note + ' · ' : '') + 'Not closed that day — closed automatically'); x.autoClosed = true; trSave(x); x = trOpenOf(u.id); }
     if (F === 'past') return trPastForm();
     if (!x) return F === 'go' ? trWhereForm('Where are you going?', 'trGo') : bigBtn('trForm', '🚚 I’m leaving the shop', '', ' data-v="go"') + bigBtn('trForm', '✍ I already went — write it down', 'btn', ' data-v="past"');
     const s = x.stops[x.stops.length - 1] || {};
