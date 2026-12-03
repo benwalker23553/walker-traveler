@@ -999,7 +999,8 @@ window.WT_ESP = [
       else if (t.length <= 40) out.push(t); });
     return out.filter((x, i) => out.indexOf(x) === i); }
   // Welding areas work like final assembly: start, weld, Done (+ photo), supervisor signs and it goes to paint. No setup / first-article steps.
-  const quickSt = (st) => st === 'weld' || st === 'spot' || st === 'fweld';
+  // Spot welding needs a first article approved (Gabriel, Dec 3) — goes through Start setup like metal.
+  const quickSt = (st) => st === 'weld' || st === 'fweld';
   // Paint and wash: no first article (Ben, Dec 3) — do the parts, tap Done.
   const noFaSt = (st) => st === 'powder' || st === 'wash';
   const quickGo = (st) => quickSt(st) || noFaSt(st);
@@ -1592,7 +1593,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-03 11:40';
+  const APP_BUILD = '2026-12-03 11:05';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
