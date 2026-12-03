@@ -1593,7 +1593,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-03 11:05';
+  const APP_BUILD = '2026-12-03 12:15';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3107,7 +3107,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   function trSync() { const ch = new Set(); document.querySelectorAll('.tr-f').forEach((n) => { const x = (store.trips || {})[n.dataset.id]; if (!x || n.disabled) return; const m = /^s(\d+)\.(\w+)$/.exec(n.dataset.k), o = m ? (x.stops || [])[+m[1]] : x, f = m ? m[2] : n.dataset.k; if (!o) return; const v = String(n.value || '').trim(); if (v !== String(o[f] || '')) { o[f] = v; ch.add(x); } }); ch.forEach(trSave); }
   setInterval(() => { if (ui.view === 'drive') trSync(); }, 1500);
   const trPlaces = () => { const c = {}; trAll().forEach((x) => (x.stops || []).forEach((s) => { const a = String(s.addr || '').trim(); if (a.length > 3) { const k = a.toUpperCase(); (c[k] = c[k] || { a, n: 0 }).n++; } })); return Object.values(c).sort((a, b) => b.n - a.n); };
-  const FILLS = [['CD960', 'CLEANER BOTTLE FULL', '🧴 Fill cleaner bottles'], ['CD961', 'OIL BOTTLE FULL RED', '🛢 Fill oil bottles']];
+  const FILLS = [['CD960', 'CLEANER BOTTLE FULL', '🧴 Fill cleaner bottles'], ['CD961', 'OIL BOTTLE FULL RED', '🛢 Fill oil bottles'], ['3000478', '1 GALLON BLUE OIL', '🛢 Fill 1 gal blue oil'], ['3000525', '1 GALLON AIR CLEANER FLUID', '🧴 Fill 1 gal air cleaner fluid']];
   function trAct(a, d) { const u = ui.user; if (!u) return need(); trSync(); let x = d.id ? (store.trips || {})[d.id] : trOpenOf(u.id); const k = Number(d.k), now = Date.now();
     if (a === 'trLeave') { if (trOpenOf(u.id)) return render(); x = { id: 'tr-' + now.toString(36) + Math.random().toString(36).slice(2, 5), by: u.id, at: now, leave: now, back: null, odo0: '', odo1: '', note: '', stops: [{ addr: '', why: '', arr: null, dep: null }] }; trSave(x); toast('🚚 Left the shop ' + hmT(now) + ' — type where you are going'); return render(); }
     if (!x) return;
