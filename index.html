@@ -1607,7 +1607,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-07 11:25';
+  const APP_BUILD = '2026-12-07 11:45';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -4480,8 +4480,8 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   /* ---------- work order from a PDM drawing: find the released print, read its title block, fill the form ---------- */
   function woDrawingPanel(st) {
     const d = st.dw;
-    let h = '<div class="panel" style="background:var(--panel2)"><h3>Start from the drawing</h3><p class="small muted">Upload the drawing PDF that was sent to the department (email, USB, desktop — any folder). The form fills itself: part #, description, drawing rev, material, finish, and CNC steps copied from the closest CNC traveler.</p>' +
-      '<div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn primary go" style="cursor:pointer">⬆ Upload drawing PDF<input id="wo-dpdf" type="file" accept="application/pdf,.pdf" hidden></label><input id="wo-dpn" class="field" style="max-width:220px" placeholder="Part # (optional)" value="' + esc(st.dpn || st.pn || '') + '"><span id="wo-dst" class="small muted">' + esc(st.dmsg || '') + '</span></div>';
+    let h = '<div class="panel" style="background:var(--panel2)"><h3>Start from the drawing</h3><p class="small muted">Take a photo of the drawing (or the part) with the tablet or phone, or upload the drawing PDF. The form fills in what it can read: part #, description, rev, material, finish, and steps from the closest traveler. Check it, fix anything it missed, and issue — the photo stays on the work order and the time counts for whoever runs it.</p>' +
+      '<div class="row" style="gap:8px;flex-wrap:wrap"><label class="btn primary go" style="cursor:pointer">📷 Photo of the drawing / part<input id="wo-dimg" type="file" accept="image/*" capture="environment" hidden></label><label class="btn" style="cursor:pointer">⬆ Drawing PDF or picture file<input id="wo-dpdf" type="file" accept="application/pdf,.pdf,image/*" hidden></label><input id="wo-dpn" class="field" style="max-width:220px" placeholder="Part # (optional)" value="' + esc(st.dpn || st.pn || '') + '"><span id="wo-dst" class="small muted">' + esc(st.dmsg || '') + '</span></div>';
     if (d && d.pages && d.pages.length) h += '<div class="cols" style="margin-top:8px"><div class="col"><img src="' + d.pages[0] + '" alt="Drawing ' + esc(d.pn) + '" style="width:100%;border:1px solid var(--line);background:#fff"></div><div class="col"><table class="small">' +
       [['Drawing', d.pn + (d.rev ? ' rev ' + d.rev : '')], ['Description', d.title], ['Material', d.mat], ['Finish', d.finish], ['Notes', (d.notes || []).join(' · ')], ['Steps from', d.from || 'standard CNC steps'], ['Bar stock on file', d.stock || '—']].filter((x) => x[1]).map((x) => '<tr><th style="text-align:left;padding-right:10px;vertical-align:top">' + esc(x[0]) + '</th><td>' + esc(x[1]) + '</td></tr>').join('') + '</table><p class="small muted">Check the filled-in fields below, then issue. The print stays attached to every traveler for ' + esc(d.pn) + '.</p></div></div>';
     return h + '</div>';
@@ -4533,6 +4533,22 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     Object.assign(st, { pn: d.pn, name: d.title || st.name, mat: [d.mat && 'Material: ' + d.mat, d.finish && 'Finish: ' + d.finish, d.stock && 'Bar stock: ' + d.stock].filter(Boolean).join(' · '), floor: 'cnc', so: nextNo('cnc'), steps, dw: d, dwgRev: d.rev || '—', dmsg: 'Drawing ' + d.pn + (d.rev ? ' rev ' + d.rev : '') + ' loaded.' });
   }
   function run2note(j, d) { try { j.log.push({ at: Date.now(), by: ui.user.id, a: 'Started from drawing', d: d.pn + (d.rev ? ' rev ' + d.rev : '') + ' · ' + (d.title || '') + ' · steps from ' + (d.from || '') }); } catch (e) { /* ok */ } }
+  // Photo of a drawing or part -> work order (Gabriel's pleater block, Dec 7). Reads the text on the photo in the browser (no data leaves except the photo kept on the work order).
+  function loadOcr() { return window.Tesseract ? Promise.resolve(window.Tesseract) : new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'vendor/ocr/tesseract.min.js'; sc.onload = () => res(window.Tesseract); sc.onerror = () => rej(new Error('could not load the photo reader')); document.head.appendChild(sc); }); }
+  async function woPullImage(file, typed) { const st = ui.wo; if (!st) return; const say = (m) => { st.dmsg = m; const e = $('#wo-dst'); if (e) e.textContent = m; };
+    try { say('Getting the photo ready…'); const blob = await shrinkPhoto(file); st.dwBlob = blob; const url = await new Promise((res) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.readAsDataURL(blob); });
+      st.dw = { pn: typed || st.pn || '', pages: [url], title: '', from: 'photo' }; render(); say('Reading the text on the photo… (first time takes about 20 seconds)');
+      const T = await loadOcr(), im = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.src = url; });
+      const base = location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '') + 'vendor/ocr/', wk = await T.createWorker('eng', 1, { workerPath: base + 'worker.min.js', corePath: base + 'core', langPath: base + 'lang', gzip: true }), out = await wk.recognize(blob); try { wk.terminate(); } catch (e) {} const W0 = ((out && out.data && out.data.words) || []).filter((w) => w.confidence > 45 && String(w.text).trim());
+      const items = W0.map((w) => ({ s: String(w.text).trim(), x: w.bbox.x0 / im.width, y: w.bbox.y0 / im.height, h: Math.round((w.bbox.y1 - w.bbox.y0) / im.height * 800) }));
+      const all = W0.map((w) => w.text).join(' ').toUpperCase(), d = Object.assign(readTitleBlock(items, typed || ''), { pages: [url], from: 'photo' });
+      if (!d.dwgNo) { const m = all.match(/\b\d{7}\b|\b\d{2,3}-\d{4}\b|\b[A-Z]{2,3}\d{3,5}\b/); if (m && !typed) d.pn = m[0]; }
+      if (typed) d.pn = typed;
+      if (!d.title) { const lines = String((out.data && out.data.text) || '').split('\n').map((x) => x.trim()).filter((x) => /[A-Z]{4,}/i.test(x) && x.length < 60 && !/WALKER|ENTERPRISES|SUN VALLEY|TOLERANC|UNLESS|DRAWN|SCALE|SHEET/i.test(x)); d.title = lines.sort((a, b) => b.length - a.length)[0] || ''; }
+      if (!W0.length) { st.dw = d; say('No readable text on this photo — type the part # and steps below. The photo stays on the work order.'); render(); return; }
+      if (d.pn && !st.pn) st.pn = d.pn; if (d.title && !st.name) st.name = d.title; if (d.mat && !st.mat) st.mat = d.mat + (d.finish ? ' · ' + d.finish : '');
+      woFromDrawing(st, d); st.dw = d; say('Read from the photo — check the part #, description and steps, fix anything wrong, then issue.'); render();
+    } catch (e) { say('Could not read the photo: ' + (e.message || e) + ' — fill in the form by hand; the photo is attached.'); render(); } }
   async function woPullDrawing(pn, blob, typed) {
     const st = ui.wo; if (!st) return; st.dpn = pn; let key = pKey(pn); const P = store.prints || {};
     const say = (m) => { st.dmsg = m; const e = $('#wo-dst'); if (e) e.textContent = m; };
@@ -5516,7 +5532,8 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
         ops: steps.map((x, k) => ({ n: String((k + 1) * 10).padStart(3, '0'), station: x.st, mach: [W.station(x.st).name], text: String(x.text).trim() })) };
       try { W.ROUTINGS.push(rt); const j = W.newJob({ rid, so, qty: lines ? lines.reduce((a, x) => a + x.qty, 0) : st.qty, due: st.due, pri: 50 }, { u: ui.user, at: Date.now() }); j.floor = st.floor; if (lines) j.lines = lines; if (st.dw) run2note(j, st.dw);
         if (store.mode === 'shared') store.db.doc('routings/' + rid.replace(/[^A-Za-z0-9_-]/g, '-')).set(W.clone(rt)).catch(() => toast('Could not save the work order steps. Check the connection.', 'bad'));
-        save(j); ui.wo = null; ui.keep = {}; openJob(j.id); toast('Work order ' + so + ' issued'); }
+        save(j); const pb = st.dwBlob; ui.wo = null; ui.keep = {}; openJob(j.id); toast('Work order ' + so + ' issued');
+        if (pb && window.WT_SB) { const pth = 'photos/wo/' + so + '-' + Date.now().toString(36) + '.jpg'; window.WT_SB.storage.from('files').upload(pth, pb, { contentType: 'image/jpeg' }).then((u) => { if (u.error) return toast('Photo not saved on the work order: ' + u.error.message, 'bad'); run(j.id, 'jobNote', { text: 'Drawing / part photo this work order was written from', photo: pth }); }); } }
       catch (e) { W.ROUTINGS.splice(W.ROUTINGS.indexOf(rt), 1); if (e.user) return toast(e.message, 'bad'); throw e; }
       return;
     }
@@ -5888,6 +5905,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     }
   });
   document.addEventListener('change', (e) => { const t = e.target; if (t && t.id === 'fin-file' && t.files && t.files[0]) { uploadFinalLog(t.files[0]); t.value = ''; }
+    if (t && (t.id === 'wo-dimg' || (t.id === 'wo-dpdf' && /^image\//.test((t.files && t.files[0] && t.files[0].type) || ''))) && t.files && t.files[0]) { const f = t.files[0]; t.value = ''; woPullImage(f, ((($('#wo-dpn') || {}).value) || '').trim()); return; }
     if (t && t.id === 'wo-dpdf' && t.files && t.files[0]) { const f = t.files[0], typed = (($('#wo-dpn') || {}).value || '').trim(), pn = typed || f.name.replace(/\.pdf$/i, '').replace(/\s*(REV|R)\s*[A-Z0-9]{1,2}$/i, '').trim(); t.value = ''; woPullDrawing(pn, f, !!typed); return; }
     if (t && t.id === 'fx-photo' && t.files && t.files[0]) { const f = t.files[0], ds = { dataset: Object.assign({}, t.dataset) }; camClose(); saveFixture(ds, f); return; }
     if (t && t.id === 'dk-photo' && t.files && t.files[0]) { if (!need()) return; const F = Array.from(t.files), ds = Object.assign({}, t.dataset); camClose(); (async () => { for (const f of F) await dkPhoto(ds, f, F.length > 1); if (F.length > 1) toast(F.length + ' photos saved'); })(); return; }
