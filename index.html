@@ -152,6 +152,7 @@ table { border-collapse: collapse; width: 100%; font-size: .93rem; }
 th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-size: .74rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ink2); white-space: nowrap; }
 .actionbar { position: sticky; bottom: env(safe-area-inset-bottom, 0px); background: var(--panel); border: 2px solid var(--navy); border-radius: var(--r); padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; box-shadow: 0 -6px 18px rgba(0,0,0,.12); }
+@media (max-width: 760px), (max-height: 520px) { .actionbar { position: static; box-shadow: none; } .top { position: static; } }
 .actionbar .msg { flex: 1 1 220px; min-width: 0; font-weight: 500; }
 .viewer { border: 1px solid var(--line); background: #FFFFFF; border-radius: var(--r); overflow: auto; max-height: 72vh; }
 .viewer img { display: block; max-width: none; }
@@ -1390,6 +1391,14 @@ window.WT_ESP = [
         if (!ctx.u) fail('Sign in first.'); op = job.ops[i]; const who = p.who || ctx.u.id, c = (op && op.crew || []).find((x) => x.who === who && !x.end); if (!c) fail('Not on this crew.');
         c.end = ctx.at; log(job, ctx, 'Left the crew', 'Op ' + op.n + ' · ' + who); break;
       }
+      case 'flFinish': {
+        // Floor-built traveler: every step is done -> finish it so it closes on the log (Ben, Dec 7: Bill's bottle travelers stayed open)
+        if (!ctx.u) fail('Sign in first.'); const r = routing(job.rid); if (!r || !r.learned) fail('Only floor-built travelers finish this way.');
+        if (job.st === 'complete') fail('This traveler is already finished.');
+        if (!job.ops.length || job.ops.some((o) => ['done', 'closed', 'skipped'].indexOf(o.st) < 0)) fail('Finish every step first.');
+        job.ops.forEach((o) => { if (o.st === 'closed') o.st = 'done'; });
+        job.st = 'complete'; job.doneAt = ctx.at; log(job, ctx, 'Job complete', 'Floor-built traveler finished · ' + (job.ops[job.ops.length - 1].good != null ? job.ops[job.ops.length - 1].good : job.qty) + ' pcs'); break;
+      }
       case 'addStep': {
         // Floor-built travelers: the people doing the work add each step as they go
         if (!ctx.u) fail('Sign in first.'); const r = routing(job.rid); if (!r || !r.learned) fail('Only floor-built travelers get steps added here. Use ✎ Change this step on a master traveler.');
@@ -1593,7 +1602,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-03 12:55';
+  const APP_BUILD = '2026-12-07 08:20';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3380,7 +3389,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
         inp('words', '3 · Details (machine, fixture, size, how many per box…) — type or tap the microphone', m, 'autocomplete="off"') + '<p class="small muted">After you save, tap 📷 Add photo on the step — photos stay with this step for the next person.</p>' : ''); };
   const stepText = (m) => [(m.acts || []).join(', '), String(m.words || '').trim()].filter(Boolean).join(' — ').toUpperCase();
   function learnedHtml(j, i) { const rt = W.routing(j.rid); if (!rt || !rt.learned) return ''; const ro = rt.ops.find((o) => o.n === j.ops[i].n) || {}, ph = (ro.photos || []).slice(-8), d = ' data-job="' + esc(j.id) + '"';
-    return '<div class="panel" style="border-color:var(--warn)"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2>🛠 Built on the floor</h2>' + (ui.user ? '<button class="btn primary go" data-m="addStep"' + d + '>＋ Add the next step</button>' : '') + '</div><p class="small">No master traveler for <b class="mono">' + esc(j.pn) + '</b> yet, so this one is written as the work is done. Add each step when you do it and take photos. <b>Next time this part runs, these steps come up by themselves.</b> ' + rt.ops.length + ' step' + (rt.ops.length === 1 ? '' : 's') + ' so far' + (rt.by ? ' · started by ' + esc(nm(rt.by)) : '') + '.</p>' +
+    return '<div class="panel" style="border-color:var(--warn)"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><h2>🛠 Built on the floor</h2>' + (ui.user ? (j.st !== 'complete' && j.ops.length && j.ops.every((o) => ['done', 'closed', 'skipped'].indexOf(o.st) >= 0) ? '<button class="btn primary" data-a="flFinish"' + d + '>✔ All done — finish this traveler</button> <button class="btn" data-m="addStep"' + d + '>＋ Add another step</button>' : '<button class="btn primary go" data-m="addStep"' + d + '>＋ Add the next step</button>') : '') + '</div><p class="small">No master traveler for <b class="mono">' + esc(j.pn) + '</b> yet, so this one is written as the work is done. Add each step when you do it and take photos. <b>Next time this part runs, these steps come up by themselves.</b> ' + rt.ops.length + ' step' + (rt.ops.length === 1 ? '' : 's') + ' so far' + (rt.by ? ' · started by ' + esc(nm(rt.by)) : '') + '.</p>' +
       (ph.length ? '<div class="small"><b>Photos of this step from before:</b></div><div class="row" style="gap:6px;flex-wrap:wrap">' + ph.map((x) => '<button class="jn-img" data-a="jnView" data-src="' + esc(x.path) + '" style="width:96px;height:96px;padding:0;border:1px solid var(--line);border-radius:6px;overflow:hidden"><img src="' + esc(x.path) + '" alt="Step photo by ' + esc(nm(x.by)) + '" style="width:100%;height:100%;object-fit:cover"></button>').join('') + '</div>' : '') + '</div>'; }
   function buildTraveler(m) { if (!need()) return; const pn = String(m.pn || '').trim().toUpperCase(), qty = Math.floor(Number(m.qty)); if (!pn) return toast('Type the part number.', 'bad'); if (!(qty > 0)) return toast('Enter how many.', 'bad');
     const mst = (midx[key(pn)] || []).find((r) => r.master && r.series !== 'cnc');
