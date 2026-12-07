@@ -1617,7 +1617,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-07 13:05';
+  const APP_BUILD = '2026-12-07 13:15';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -5360,6 +5360,8 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     if (ui.tv) { ui.view = 'board'; ui.modal = null; ui.user = null; }
     const y = window.scrollY;
     window.__wtStarted = true;
+    // Keep the step rail where it is when the screen redraws (Ed, Dec 7: it kept jumping back to step 1)
+    const rail0 = main.querySelector('.oprail'), railJob = rail0 && rail0.dataset.job, railX = rail0 ? rail0.scrollLeft : 0;
     main.innerHTML = '<div class="wrap">' + (store.mode === 'local' && store.loaded ? '<div class="banner warn"><div><b>This device only.</b> The shared shop record is not available in this view, so jobs entered here are not seen by other tablets.</div></div>' : '') + (ui.view === 'home' ? renderHome() : ui.view === 'floor' ? renderFloor() : ui.view === 'job' ? renderJob() : ui.view === 'manage' ? renderManage() : ui.view === 'improve' ? renderImprove() : ui.view === 'finance' ? renderFinance() : ui.view === 'prio' ? renderPrio() : ui.view === 'board' ? renderBoard() : ui.view === 'xl' ? renderXl() : ui.view === 'chg' ? renderChg() : ui.view === 'xpq' ? renderXpq() : ui.view === 'pack' ? renderPack() : ui.view === 'usage' ? renderUsage() : ui.view === 'orders' ? renderOrders() : ui.view === 'sales' ? renderSales() : ui.view === 'stuck' ? renderStuck() : ui.view === 'printstation' ? renderPrintStation() : ui.view === 'shelf' ? renderShelf() : ui.view === 'cncreq' ? renderCncReq() : ui.view === 'sil' ? renderSil() : ui.view === 'dock' ? renderDock() : ui.view === 'drive' ? renderDrive() : ui.view === 'ship' ? renderShip() : ui.view === 'todo' ? renderTodo() : (ui.view === 'pm' || ui.view === 'cal') ? renderPM() : ui.view === 'ops' ? renderOps() : ui.view === 'mine' ? renderMine() : ui.view === 'train' ? renderTrain() : ui.view === 'library' ? renderLibrary() : ui.view === 'list' ? renderList() : renderStation()) + '</div>';
     if (ui.keep) Object.keys(ui.keep).forEach((id) => { const e = document.getElementById(id); if (!e) return; if (e.type === 'checkbox') e.checked = !!ui.keep[id]; else if (e.type !== 'file') e.value = ui.keep[id]; });
     if (actId) { const e = document.getElementById(actId); if (e && e !== document.activeElement) { try { e.focus({ preventScroll: true }); if (caret && e.setSelectionRange) e.setSelectionRange(caret[0], caret[1]); } catch (er) { /* number inputs */ } } }
@@ -5373,6 +5375,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     $('#b-home').className = 'brandbtn' + (ui.view === 'home' ? ' on' : '');
     $('#b-station').className = ui.view === 'station' ? 'on' : '';
     renderSync(); trDom(main); trDom($('header.top')); fitTiles(); window.scrollTo(0, y);
+    { const rl = main.querySelector('.oprail'); if (rl) { if (railJob && rl.dataset.job === railJob && ui.railI === ui.opI) rl.scrollLeft = railX; else { const c = rl.querySelector('.opchip.cur'); if (c) rl.scrollLeft = Math.max(0, c.offsetLeft - rl.offsetLeft - rl.clientWidth / 2 + c.offsetWidth / 2); } ui.railI = ui.opI; } }
     const qr = $('#qr'); if (qr && window.QRCode) { try { new window.QRCode(qr, { text: ui.jobId, width: 96, height: 96 }); } catch (e) { /* label still shows the id */ } }
   }
   function setZoom(z) { ui.scale = Math.max(70, Math.min(160, z)); document.body.style.zoom = ui.scale / 100; ls.set('wt-zoom', String(ui.scale)); const b = $('#b-zpct'); if (b) b.textContent = ui.scale + '%'; }
