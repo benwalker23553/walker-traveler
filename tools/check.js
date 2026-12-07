@@ -15,7 +15,7 @@ let bad = 0; const fail = (m) => { bad++; console.log('FAIL', m); };
     await p.goto(URL); await p.waitForTimeout(3000);
     const tag = mode + ' ' + vp.width + 'px';
     if (!(await p.evaluate(() => window.__wtStarted))) fail(tag + ': app did not start');
-    for (const v of ['home', 'list', 'dock', 'chg', 'board', 'floor', 'pm', 'xl', 'usage']) { await p.evaluate((v) => { const x = document.createElement('button'); x.dataset.nav = v; x.id = 'zz'; document.body.appendChild(x); x.click(); x.remove(); }, v); await p.waitForTimeout(250); if (!(await p.locator('#main .wrap').count())) fail(tag + ': screen ' + v + ' blank'); }
+    for (const v of ['home', 'list', 'dock', 'chg', 'xpq', 'sales', 'board', 'floor', 'pm', 'xl', 'usage']) { await p.evaluate((v) => { const x = document.createElement('button'); x.dataset.nav = v; x.id = 'zz'; document.body.appendChild(x); x.click(); x.remove(); }, v); await p.waitForTimeout(250); if (!(await p.locator('#main .wrap').count())) fail(tag + ': screen ' + v + ' blank'); }
     const n0 = await p.evaluate(() => window.__RPCN || 0); await p.waitForTimeout(4000); const n1 = await p.evaluate(() => window.__RPCN || 0);
     if (n1 - n0 > 40) fail(tag + ': ' + (n1 - n0) + ' server calls in 4 s (loop?)');
     const own = await p.evaluate(() => { const m = new RegExp('const APP_' + 'BUILD = .(\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d).;').exec(document.documentElement.innerHTML); return m && m[1]; });
