@@ -2,6 +2,10 @@
 <html lang="en">
 <head>
 <script>(function(){var h=location.hash||'';if(/^#tv(=|$)/.test(h)){var a=h.slice(4);location.replace('tv.html'+(a?'?area='+encodeURIComponent(a):''));}})();</script>
+<script>/* Freeze guard (Dec 7): if the app never finishes starting, keep checking for a newer version and reload to it. Separate from the app code on purpose, so a broken update can never leave a tablet stuck. */
+(function(){var RX=new RegExp('const APP_'+'BUILD = .(\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d).;'),own='',tries=0;function mine(){if(own)return own;var m=RX.exec(document.documentElement.innerHTML);own=m?m[1]:'?';return own;}
+function check(){if(window.__wtStarted)return;tries++;fetch('index.html?wd='+Date.now(),{cache:'no-store'}).then(function(r){return r.text();}).then(function(t){var m=RX.exec(t);if(m&&m[1]!==mine()){location.replace(location.pathname+'?v='+Date.now().toString(36));}else if(tries>=10&&!window.__wtStarted){tries=0;location.reload();}}).catch(function(){});}
+setTimeout(function(){mine();setInterval(check,30000);},20000);})();</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1B3A5C">
@@ -1602,7 +1606,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-07 09:45';
+  const APP_BUILD = '2026-12-07 09:55';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -2216,7 +2220,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     try {
       const [e, w] = await Promise.all([window.WT_SB.from('pm_equipment').select('*').order('area').order('name'), window.WT_SB.from('pm_work_orders').select('*').order('work_date', { ascending: false }).limit(1500)]);
       if (e.error) throw e.error; store.pmEq = e.data || []; store.pmWo = (w && w.data) || []; store.pmErr = '';
-    } catch (er) { store.pmErr = er.message || String(er); store.pmEqAt = 0; }
+    } catch (er) { store.pmErr = er.message || String(er); store.pmEqAt = Date.now() - 3e5 + 60000; } // failed: try again in a minute, not in a loop (Dec 7)
     if (ui.view === 'pm' || ui.view === 'cal' || ui.view === 'home') render();
   }
   const workDay = (t) => { let d = day0(t); while ([5, 6, 0].indexOf(new Date(d).getDay()) >= 0) d += DAY; return d; }; // shop runs 4x10 Mon–Thu
@@ -2959,7 +2963,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   // 🚚 Ship today / late: every open Sage sales order line due in the last 60 days or next 7, and where it is (stock, which area, paper traveler, or no traveler)
   const SD = { rows: null, at: 0, busy: false, err: '', f: 'all' };
   function shipLoad(force) { if (SD.busy || (!force && SD.at && Date.now() - SD.at < 60 * 60000) || !window.WT_SB) return; SD.busy = true; SD.at = Date.now();
-    window.WT_SB.rpc('ship_digest').then((r) => { SD.busy = false; SD.at = Date.now(); SD.err = r.error ? r.error.message : ''; if (!r.error) { SD.rows = r.data.rows || []; SD.counts = r.data.counts || {}; SD.asOf = r.data.asOf; } if (ui.view === 'ship' || ui.view === 'home') render(); }, () => { SD.busy = false; SD.at = Date.now(); }); }
+    window.WT_SB.rpc('ship_digest').then((r) => { SD.busy = false; SD.at = Date.now(); SD.err = r.error ? r.error.message : ''; if (!r.error && r.data) { SD.rows = r.data.rows || []; SD.counts = r.data.counts || {}; SD.asOf = r.data.asOf; } if (ui.view === 'ship' || ui.view === 'home') render(); }, () => { SD.busy = false; SD.at = Date.now(); }); }
   const shipWhere = (x) => x.where === 'stock' ? ['ok', '✅ In stock — pack it'] : x.where === 'live' ? ['info', '🔧 ' + (x.st ? W.station(x.st).name : 'On the floor') + ' · #' + x.t] : x.where === 'paper' ? ['warn', '📄 Paper traveler #' + x.t + (x.fl ? ' (' + x.fl + ')' : '') + ' — not on the tablet'] : ['bad', '❗ No traveler — needs one'];
   const shipDept = (x) => x.where === 'stock' ? 'Packing / shipping' : x.where === 'live' && x.st ? W.station(x.st).name : x.where === 'paper' ? 'Paper — ' + (x.fl || '?') : 'Needs a traveler';
   function renderShip() { shipLoad();
@@ -5239,6 +5243,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     const act = document.activeElement, actId = act && main.contains(act) ? act.id : '', caret = actId && act.selectionStart != null ? [act.selectionStart, act.selectionEnd] : null;
     if (ui.tv) { ui.view = 'board'; ui.modal = null; ui.user = null; }
     const y = window.scrollY;
+    window.__wtStarted = true;
     main.innerHTML = '<div class="wrap">' + (store.mode === 'local' && store.loaded ? '<div class="banner warn"><div><b>This device only.</b> The shared shop record is not available in this view, so jobs entered here are not seen by other tablets.</div></div>' : '') + (ui.view === 'home' ? renderHome() : ui.view === 'floor' ? renderFloor() : ui.view === 'job' ? renderJob() : ui.view === 'manage' ? renderManage() : ui.view === 'improve' ? renderImprove() : ui.view === 'finance' ? renderFinance() : ui.view === 'prio' ? renderPrio() : ui.view === 'board' ? renderBoard() : ui.view === 'xl' ? renderXl() : ui.view === 'chg' ? renderChg() : ui.view === 'pack' ? renderPack() : ui.view === 'usage' ? renderUsage() : ui.view === 'orders' ? renderOrders() : ui.view === 'sales' ? renderSales() : ui.view === 'stuck' ? renderStuck() : ui.view === 'printstation' ? renderPrintStation() : ui.view === 'shelf' ? renderShelf() : ui.view === 'cncreq' ? renderCncReq() : ui.view === 'sil' ? renderSil() : ui.view === 'dock' ? renderDock() : ui.view === 'drive' ? renderDrive() : ui.view === 'ship' ? renderShip() : ui.view === 'todo' ? renderTodo() : (ui.view === 'pm' || ui.view === 'cal') ? renderPM() : ui.view === 'ops' ? renderOps() : ui.view === 'mine' ? renderMine() : ui.view === 'train' ? renderTrain() : ui.view === 'library' ? renderLibrary() : ui.view === 'list' ? renderList() : renderStation()) + '</div>';
     if (ui.keep) Object.keys(ui.keep).forEach((id) => { const e = document.getElementById(id); if (!e) return; if (e.type === 'checkbox') e.checked = !!ui.keep[id]; else if (e.type !== 'file') e.value = ui.keep[id]; });
     if (actId) { const e = document.getElementById(actId); if (e && e !== document.activeElement) { try { e.focus({ preventScroll: true }); if (caret && e.setSelectionRange) e.setSelectionRange(caret[0], caret[1]); } catch (er) { /* number inputs */ } } }
