@@ -372,6 +372,7 @@ table.xl th { text-transform: none; letter-spacing: 0; font-family: var(--f-body
 <header class="top">
   <button id="b-home" class="brandbtn" type="button">⌂ Main menu</button>
   <button id="b-list" type="button">☰ Travelers</button>
+  <button id="b-sales" type="button">💼 Sales</button>
   <button id="b-station" type="button">Area</button>
   <div class="search"><input id="q" type="search" autocomplete="off" placeholder="Search or scan" aria-label="Scan a label or search"></div>
   <span class="sync" id="sync">Connecting…</span>
@@ -1606,7 +1607,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-07 10:10';
+  const APP_BUILD = '2026-12-07 10:35';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -2191,6 +2192,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     };
     // Each person sees only what they use. Operators: their work. Supervisors, quality and managers: everything.
     const order = !ui.user ? ['ops', 'inout', 'work', 'today', 'board', 'sales', 'pack', 'usage', 'tvmode', 'all', 'asap', 'where', 'pm', 'cal', 'train', 'area']
+      : !lead && /sales/i.test(ui.user.area || '') ? ['sales', 'orders', 'xpq', 'where', 'asap', 'board', 'pack', 'ship', 'train', 'area']
       : !lead ? (/maint/i.test(ui.user.area || '') ? ['pm', 'ops', 'mine', 'where', 'train', 'area', 'inout'] : ['drive', 'ops', 'work', 'mine', 'today', 'xpq', 'ship', 'dock', 'sil', 'board', 'cncreq', 'shelf', 'pack', 'sales', 'orders', 'build', 'usage', 'tvmode', 'all', 'asap', 'hold', 'where', 'pm', 'cal', 'train', 'area', 'inout'])
       : ['xpq', 'work', 'ship', 'dock', 'drive', 'prio', 'stuck', 'usage', 'board', 'sales', 'orders', 'sil', 'build', 'cncreq', 'shelf', 'pack', 'tvmode', 'sign', 'ops', 'xl', 'chg', 'pm', 'cal', 'alerts', 'all', 'asap', 'hold', 'rl', 'fin', 'issue', 'final', 'lib', 'imp', 'where', 'manage', 'train', 'area', 'inout'];
     const WIN = [['06:40', '07:15'], ['09:30', '09:55'], ['12:15', '12:40'], ['14:45', '15:10']], nd = new Date(), hm0 = nd.toTimeString().slice(0, 5), inW = [0, 6].indexOf(nd.getDay()) < 0 && WIN.some((w) => hm0 >= w[0] && hm0 < w[1]);
@@ -3363,7 +3365,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   const snNext = (sn) => String(sn).replace(/(\d+)(\D*)$/, (a, d, t) => String(Number(d) + 1).padStart(d.length, '0') + t);
   function snLast(j) { let best = null; Object.values(store.jobs).forEach((x) => { if (x.pn !== j.pn) return; (x.serials || []).forEach((s) => { if (!best || s.at > best.at || (s.at === best.at && s.sn > best.sn)) best = { sn: s.sn, at: s.at, so: x.so }; }); }); return best; }
   /* ---------- Sales: open orders at a glance, stock lookup, and expedite requests to the department managers (idea from Ben, Nov 24) ---------- */
-  const XP_TO = ['paul', 'ricky', 'benji', 'marety'], XP_WHY = ['Customer needs it ASAP', 'Customer line is down', 'Promise date at risk', 'Key customer / big order', 'Other — see note'];
+  const XP_TO = ['paul', 'ricky', 'benji', 'marety'], XP_WHY = ['Order is late — customer calling', 'Customer needs it ASAP', 'Customer line is down', 'Promise date at risk', 'Key customer / big order', 'Other — see note'];
   function xpLoad(force) { const X = ui.xp = ui.xp || {}; if (X.busy || !window.WT_SB || (!force && X.at && Date.now() - X.at < 120000)) return; X.busy = true;
     window.WT_SB.from('docs').select('id,data').eq('col', 'expedite').then((r) => { X.busy = false; X.at = Date.now(); if (r.error) return; X.map = {}; (r.data || []).forEach((d) => { X.map[d.id] = d.data; }); if (ui.view === 'sales' || ui.view === 'orders') render(); }); }
   const xpOf = (x) => { const X = ui.xp || {}, e = X.map && X.map[osDocId(x)]; return e && e.st !== 'done' ? e : null; };
@@ -5273,7 +5275,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     $('#b-user').textContent = ui.user ? ui.user.name + ' · sign out' : 'Sign in';
     $('#b-user').className = ui.user ? 'on' : '';
     $('#b-manage').className = ui.view === 'manage' ? 'on' : '';
-    $('#b-list').className = ui.view === 'list' ? 'on' : '';
+    $('#b-list').className = ui.view === 'list' ? 'on' : ''; $('#b-sales').className = ui.view === 'sales' || ui.view === 'orders' ? 'on' : '';
     $('#b-home').className = 'brandbtn' + (ui.view === 'home' ? ' on' : '');
     $('#b-station').className = ui.view === 'station' ? 'on' : '';
     renderSync(); trDom(main); trDom($('header.top')); fitTiles(); window.scrollTo(0, y);
@@ -5448,6 +5450,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     const d = t.dataset, m = ui.modal;
     if (t.id === 'b-station') { if (ui.view !== 'station') { ui.view = 'station'; return render(); } return openModal({ type: 'station' }); }
     if (t.id === 'b-list') { ui.view = 'list'; return render(); }
+    if (t.id === 'b-sales') { ui.view = 'sales'; return render(); }
     if (t.id === 'b-home') { ui.view = 'home'; closeModal(); $('#results').hidden = true; render(); return window.scrollTo(0, 0); }
     if (t.id === 't-area') return openModal({ type: 'station' });
     if (t.id === 't-out') { signOutUser(); render(); return toast('Signed out'); }
