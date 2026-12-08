@@ -77,10 +77,26 @@
     if (channel) return;
     // Catch up after the tablet wakes, Wi-Fi returns or the live link reconnects — at most once every 3 minutes, spread out so tablets don't all download at once
     let lastSync = Date.now(); const resync = () => { if (Date.now() - lastSync < 180000) return; lastSync = Date.now(); setTimeout(() => Object.keys(cache).forEach((c) => loadCol(c).then(() => emit(c)).catch(() => {})), Math.random() * 15000); };
-    channel = sb.channel('docs-live').on('postgres_changes', { event: '*', schema: 'public', table: 'docs' }, (p) => {
-      const r = p.new && p.new.col ? p.new : null; if (!r) return;
-      (cache[r.col] = cache[r.col] || new Map()).set(r.id, r.data); emit(r.col);
-    }).subscribe((st) => { if (st === 'SUBSCRIBED') resync(); });
+    const put = (col, id, data) => { (cache[col] = cache[col] || new Map()).set(id, data); emit(col); };
+    // Old feed (database change tracking) — heavy on the server; only used if the broadcast feed below can't connect
+    const oldFeed = () => { if (channel && channel.wtOld) return; if (channel) sb.removeChannel(channel);
+      channel = sb.channel('docs-live').on('postgres_changes', { event: '*', schema: 'public', table: 'docs' }, (p) => {
+        const r = p.new && p.new.col ? p.new : null; if (!r) return; put(r.col, r.id, r.data);
+      }).subscribe((st) => { if (st === 'SUBSCRIBED') resync(); }); channel.wtOld = true; };
+    // Live feed: the database sends one small message per real change ('shop-docs', shop devices only). Big records come as "changed" and the tablet fetches that one row.
+    let tries = 0;
+    const newFeed = () => {
+      channel = sb.channel('shop-docs', { config: { private: true } }).on('broadcast', { event: 'doc' }, (m) => {
+        const r = m && m.payload; if (!r || !r.col || !r.id) return;
+        if (r.data !== undefined) return put(r.col, r.id, r.data);
+        sb.from('docs').select('data').eq('col', r.col).eq('id', r.id).maybeSingle().then(({ data }) => { if (data) put(r.col, r.id, data.data); }, () => {});
+      }).subscribe((st) => {
+        if (st === 'SUBSCRIBED') { tries = 0; resync(); }
+        else if ((st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') && !channel.wtOld && ++tries >= 3) oldFeed(); // can't join → fall back so the tablet stays live
+      });
+    };
+    channel = { wtPending: true };
+    sb.auth.getSession().then(({ data }) => { if (data && data.session) sb.realtime.setAuth(data.session.access_token); }, () => {}).then(newFeed);
     // Catch up after the tablet wakes or Wi-Fi returns
     document.addEventListener('visibilitychange', () => { if (!document.hidden) resync(); });
     window.addEventListener('online', resync);
