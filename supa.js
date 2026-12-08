@@ -84,15 +84,24 @@
         const r = p.new && p.new.col ? p.new : null; if (!r) return; put(r.col, r.id, r.data);
       }).subscribe((st) => { if (st === 'SUBSCRIBED') resync(); }); channel.wtOld = true; };
     // Live feed: the database sends one small message per real change ('shop-docs', shop devices only). Big records come as "changed" and the tablet fetches that one row.
-    let tries = 0;
+    let tries = 0; const t0 = Date.now(), fails = [];
+    // When a screen gives up on the new feed, leave a note in diag (feed-*) saying why, so it can be fixed from the office
+    const noteFail = () => { try {
+      let who = null; try { who = (typeof ui !== 'undefined' && ui && ui.user) ? ui.user.id : null; } catch (e) { /* ok */ }
+      const tok = sb.realtime && (sb.realtime.accessTokenValue || sb.realtime.accessToken); let exp = null; try { exp = tok ? JSON.parse(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp * 1000 : null; } catch (e) { /* ok */ }
+      db.doc('diag/feed-' + Date.now().toString(36)).set({ at: Date.now(), kind: 'feed-fallback', by: who, page: location.pathname.split('/').pop() || 'index.html', ua: navigator.userAgent || '', online: navigator.onLine, upMs: Date.now() - t0, hasToken: !!tok, tokenExp: exp, fails }).catch(() => {});
+    } catch (e) { /* never break the tablet over a note */ } };
     const newFeed = () => {
       channel = sb.channel('shop-docs', { config: { private: true } }).on('broadcast', { event: 'doc' }, (m) => {
         const r = m && m.payload; if (!r || !r.col || !r.id) return;
         if (r.data !== undefined) return put(r.col, r.id, r.data);
         sb.from('docs').select('data').eq('col', r.col).eq('id', r.id).maybeSingle().then(({ data }) => { if (data) put(r.col, r.id, data.data); }, () => {});
-      }).subscribe((st) => {
+      }).subscribe((st, err) => {
         if (st === 'SUBSCRIBED') { tries = 0; resync(); }
-        else if ((st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') && !channel.wtOld && ++tries >= 3) oldFeed(); // can't join → fall back so the tablet stays live
+        else if ((st === 'CHANNEL_ERROR' || st === 'TIMED_OUT') && !channel.wtOld) {
+          fails.push({ st, msg: err ? String((err && err.message) || err).slice(0, 300) : null, atMs: Date.now() - t0 }); if (fails.length > 6) fails.shift();
+          if (++tries >= 3) { noteFail(); oldFeed(); } // can't join → fall back so the tablet stays live
+        }
       });
     };
     channel = { wtPending: true };
