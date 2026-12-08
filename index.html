@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="en">
 <head>
+<script>/* Driver phone (Bill, Dec 8): once the small driver screen is used on a phone, that phone opens it instead of the full 1 MB app, which froze on his older iPhone. ?full=1 opens the full app. */
+(function(){try{if(/[?&]full=1/.test(location.search))return;if(localStorage.getItem('wt-drive-user')&&!location.hash)location.replace('drive.html');}catch(e){}})();</script>
 <script>(function(){var h=location.hash||'';if(/^#tv(=|$)/.test(h)){var a=h.slice(4);location.replace('tv.html'+(a?'?area='+encodeURIComponent(a):''));}})();</script>
 <script>/* Freeze guard (Dec 7): if the app never finishes starting, keep checking for a newer version and reload to it. Separate from the app code on purpose, so a broken update can never leave a tablet stuck. */
 (function(){var RX=new RegExp('const APP_'+'BUILD = .(\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d).;'),own='',tries=0;function mine(){if(own)return own;var m=RX.exec(document.documentElement.innerHTML);own=m?m[1]:'?';return own;}
@@ -1621,7 +1623,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-08 10:45';
+  const APP_BUILD = '2026-12-08 14:30';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3200,7 +3202,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
       const x = { id: 'tr-' + now.toString(36) + Math.random().toString(36).slice(2, 5), by: u.id, at: now, leave: lv, back: bk, odo0: '', odo1: '', note: 'Written down after the trip', late: true, stops: [{ addr: w, why, arr: null, dep: null }] };
       ui.trForm = ''; ui.trDraft = {}; trSave(x); toast('💾 Trip saved'); return render(); }
   }
-  function renderDrive() { const u = ui.user; let h = '<div class="head"><div><h1>🚚 Driver' + (u && isDriver(u) ? ' · ' + esc(u.name) : '') + '</h1><p class="muted">' + (u && isDriver(u) ? 'Tap the big green button when you leave, when you get there, and when you are back.' : 'Every run out of the shop: where, when he left, got there and got back.') + '</p></div></div>';
+  function renderDrive() { const u = ui.user; let h = '<div class="head"><div><h1>🚚 Driver' + (u && isDriver(u) ? ' · ' + esc(u.name) : '') + '</h1><p class="muted">' + (u && isDriver(u) ? 'Tap the big green button when you leave, when you get there, and when you are back.' : 'Every run out of the shop: where, when he left, got there and got back.') + '</p></div><a class="btn primary go" href="drive.html">📱 Phone driver screen</a></div>';
     if (!u) return h + '<button class="btn primary" data-m="login">Sign in</button>';
     const me = isDriver(u), x = trOpenOf(u.id), P = trPlaces();
     if (me) { const J = Object.values(store.jobs || {}).filter((j) => j.st !== 'complete');

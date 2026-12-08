@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Walker Driver">
+<meta name="theme-color" content="#1B3A5C">
+<link rel="apple-touch-icon" href="icon.png">
+<title>Walker Driver</title>
+<!-- Small driver screen for Bill's phone (Dec 8). The full traveler app is 1 MB and loads the whole shop; on an older iPhone it froze at a stop (Apollo)
+     and iOS showed a "problem occurred" notice. This page loads only the driver's runs, saves every tap on the phone first, and sends when there is signal. -->
+<style>
+:root{--navy:#1B3A5C;--go:#1E7B34;--bg:#EEF1F5;--line:#C9D0DA;--muted:#5A6676;--bad:#B42318}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:#13202F;font:17px/1.35 -apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+.top{background:var(--navy);color:#fff;padding:14px 16px calc(14px) 16px;padding-top:max(14px,env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:center}
+.top b{font-size:20px}.top a{color:#fff;font-size:14px}
+.wrap{padding:14px 16px 40px;max-width:560px;margin:0 auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+.big{display:block;width:100%;border:0;border-radius:14px;padding:24px 14px;font-size:24px;font-weight:800;margin:10px 0;color:#fff;background:var(--go)}
+.big.alt{background:#fff;color:var(--navy);border:2px solid var(--navy)}
+.big:active{opacity:.7}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:12px 16px;font-size:17px}
+.chip.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+input{width:100%;font-size:20px;padding:14px;border:1px solid var(--line);border-radius:10px}
+.where{font-size:28px;font-weight:800;margin:6px 0;text-align:center}
+.muted{color:var(--muted)}.small{font-size:14px}.center{text-align:center}
+.st{position:fixed;left:0;right:0;bottom:0;padding:8px 12px calc(8px + env(safe-area-inset-bottom));font-size:14px;text-align:center;color:#fff;background:var(--go)}
+.st.wait{background:#B45309}
+.pin{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.pin button{font-size:28px;padding:18px 0;border-radius:12px;border:1px solid var(--line);background:#fff}
+.dots{font-size:34px;letter-spacing:10px;text-align:center;min-height:44px}
+.run{border-top:1px solid var(--line);padding:8px 0;font-size:15px}
+.err{color:var(--bad);font-weight:600}
+</style></head>
+<body>
+<div class="top"><b>🚚 Walker Driver</b><a href="index.html?full=1">Full app</a></div>
+<div class="wrap" id="app"><p class="muted center">Loading…</p></div>
+<div class="st" id="st" hidden></div>
+<script src="lib/supabase-2.45.4.js"></script>
+<script>
+(function () {
+  'use strict';
+  var URL_ = 'https://ztpkhjgsxzlwxjzddgzf.supabase.co', KEY = 'sb_publishable_Zq17n4I5OapehYOckC7JQA_H7shyW9S';
+  var WHY = ['Pick up parts', 'Drop off parts', 'Pick up material', 'Post office / bank', 'Other'];
+  var LS = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }, del: function (k) { try { localStorage.removeItem(k); } catch (e) {} } };
+  var J = function (k, d) { try { var v = JSON.parse(LS.get(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } };
+  var sb = null; try { sb = window.supabase.createClient(URL_, KEY, { auth: { persistSession: true, autoRefreshToken: true } }); } catch (e) { sb = null; }
+  var S = { user: LS.get('wt-drive-user') || '', name: LS.get('wt-drive-name') || '', trips: J('wt-drive-trips', {}), q: J('wt-drive-q', {}), form: '', why: '', where: '', pin: '', msg: '', online: navigator.onLine !== false };
+  var app = document.getElementById('app'), st = document.getElementById('st');
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var hm = function (t) { return t ? new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '—'; };
+  var ymd = function (t) { var d = new Date(t); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+  var dur = function (ms) { var m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; };
+  var withTimeout = function (p, ms) { return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error('timeout')); }, ms); })]); };
+  function keep() { LS.set('wt-drive-trips', JSON.stringify(S.trips)); LS.set('wt-drive-q', JSON.stringify(S.q)); }
+  function mine() { return Object.keys(S.trips).map(function (k) { return S.trips[k]; }).filter(function (x) { return x && !x.del && x.by === S.user; }).sort(function (a, b) { return b.at - a.at; }); }
+  function open() { return mine().filter(function (x) { return !x.back; })[0] || null; }
+  function places() { var c = {}; mine().forEach(function (x) { (x.stops || []).forEach(function (s) { var a = String(s.addr || '').trim(); if (a.length > 2 && !/^GPS /.test(a)) { var k = a.toUpperCase(); c[k] = c[k] || { a: a, n: 0 }; c[k].n++; } }); }); return Object.keys(c).map(function (k) { return c[k]; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 8).map(function (p) { return p.a; }); }
+  // Every tap: saved on the phone right away, then sent. Nothing waits on the network.
+  function save(x) { x.upd = Date.now(); S.trips[x.id] = x; S.q[x.id] = 1; keep(); render(); flush(); }
+  var flushing = false;
+  function flush() {
+    var ids = Object.keys(S.q); status();
+    if (flushing || !ids.length || !sb) return; flushing = true;
+    var id = ids[0], x = S.trips[id];
+    withTimeout(sb.from('docs').upsert({ col: 'trips', id: id, data: x }, { onConflict: 'col,id' }), 15000).then(function (r) {
+      flushing = false; if (r && r.error) { S.online = false; status(); return setTimeout(flush, 20000); }
+      if (S.trips[id] && S.trips[id].upd === x.upd) delete S.q[id]; S.online = true; keep(); status(); if (Object.keys(S.q).length) flush();
+    }, function () { flushing = false; S.online = false; status(); setTimeout(flush, 20000); });
+  }
+  function status() { var n = Object.keys(S.q).length; if (!S.user) { st.hidden = true; return; } st.hidden = false;
+    st.className = 'st' + (n ? ' wait' : ''); st.textContent = n ? '📶 No signal — saved on this phone. It sends by itself when you have signal.' : '✔ Saved'; }
+  function load() {
+    if (!sb || !S.user) return;
+    withTimeout(sb.from('docs').select('id,data').eq('col', 'trips').eq('data->>by', S.user).order('updated_at', { ascending: false }).limit(30), 15000).then(function (r) {
+      if (!r || r.error) { if (r && r.error && /JWT|auth|permission|denied/i.test(r.error.message || '')) { S.msg = 'setup'; render(); } return; }
+      (r.data || []).forEach(function (d) { if (!d.data) return; var l = S.trips[d.id]; if (!l || !S.q[d.id] || (d.data.upd || 0) > (l.upd || 0)) S.trips[d.id] = d.data; });
+      S.online = true; keep(); autoClose(); render(); status();
+    }, function () { S.online = false; status(); });
+  }
+  // a run left open from an earlier day closes by itself (same rule as the full app)
+  function autoClose() { var x = open(); if (x && ymd(x.leave) !== ymd(Date.now())) { var L = x.stops[x.stops.length - 1] || {}; x.back = L.dep || L.arr || x.leave; x.note = (x.note ? x.note + ' · ' : '') + 'Not closed that day — closed automatically'; x.autoClosed = true; save(x); } }
+  function newId(now) { return 'tr-' + now.toString(36) + Math.random().toString(36).slice(2, 5); }
+  function act(a, v) {
+    var now = Date.now(), x = open(), s = x ? x.stops[x.stops.length - 1] : null;
+    if (a === 'form') { S.form = v || ''; S.where = ''; S.why = ''; return render(); }
+    if (a === 'place') { S.where = v; return render(); }
+    if (a === 'why') { S.why = v; return render(); }
+    if (a === 'go') { var w = (document.getElementById('where') || {}).value || S.where; w = String(w || '').trim(); if (!w) { S.err = 'Tap a place or type where you are going.'; return render(); }
+      if (!x) x = { id: newId(now), by: S.user, at: now, leave: now, back: null, odo0: '', odo1: '', note: '', stops: [], src: 'drive.html' };
+      var l = x.stops[x.stops.length - 1]; if (l && !l.addr) x.stops.pop(); else if (l && l.arr && !l.dep) l.dep = now;
+      x.stops.push({ addr: w, why: S.why, arr: null, dep: null }); S.form = ''; S.err = ''; return save(x); }
+    if (a === 'arr' && s) { s.arr = now; return save(x); }
+    if (a === 'back' && x) { if (s && s.arr && !s.dep) s.dep = now; if (s && !s.addr) x.stops.pop(); x.back = now; return save(x); }
+    if (a === 'past') { var w2 = String((document.getElementById('where') || {}).value || S.where || '').trim(), t0 = (document.getElementById('t0') || {}).value, t1 = (document.getElementById('t1') || {}).value;
+      if (!w2) { S.err = 'Tap a place or type where you went.'; return render(); }
+      var at = function (h) { var p = String(h || '0:0').split(':'), d = new Date(); d.setHours(+p[0] || 0, +p[1] || 0, 0, 0); return d.getTime(); }, lv = at(t0), bk = at(t1);
+      if (!(bk > lv)) { S.err = 'Back time has to be after the leave time.'; return render(); }
+      S.form = ''; S.err = ''; return save({ id: newId(now), by: S.user, at: now, leave: lv, back: bk, odo0: '', odo1: '', note: 'Written down after the trip', late: true, stops: [{ addr: w2, why: S.why, arr: null, dep: null }], src: 'drive.html' }); }
+    if (a === 'key') { if (v === 'del') S.pin = S.pin.slice(0, -1); else if (S.pin.length < 8) S.pin += v; return render(); }
+    if (a === 'pinok') return pinOk();
+    if (a === 'who') { S.who = v; S.pin = ''; return render(); }
+    if (a === 'out') { LS.del('wt-drive-user'); LS.del('wt-drive-name'); S.user = ''; S.name = ''; S.trips = {}; keep(); return render(); }
+  }
+  function pinOk() {
+    if (!sb) return; S.err = ''; S.busy = true; render();
+    withTimeout(sb.rpc('pin_check', { p_id: S.who, p_pin: S.pin }), 15000).then(function (r) {
+      S.busy = false; var d = r && r.data; if (r && r.error) { S.err = /JWT|auth|permission/i.test(r.error.message || '') ? 'This phone is not set up for the shop yet. Open the full app once and have a manager set it up.' : 'Could not check the PIN. Try again.'; S.pin = ''; return render(); }
+      if (!d || !d.ok) { S.err = d && d.reason === 'locked' ? 'Too many wrong PINs. Wait a few minutes.' : d && d.reason === 'no pin' ? 'No PIN yet — make one in the full app first.' : 'Wrong PIN.'; S.pin = ''; return render(); }
+      S.user = S.who; S.name = S.whoName || S.who; LS.set('wt-drive-user', S.user); LS.set('wt-drive-name', S.name); S.pin = ''; render(); load();
+    }, function () { S.busy = false; S.err = 'No signal — try again when you have signal.'; S.pin = ''; render(); });
+  }
+  function big(a, label, alt, v) { return '<button class="big' + (alt ? ' alt' : '') + '" data-a="' + a + '"' + (v != null ? ' data-v="' + esc(v) + '"' : '') + '>' + label + '</button>'; }
+  function whereForm(title, go) {
+    var P = places();
+    return '<div class="card"><h2 style="margin:0 0 6px">' + title + '</h2>' + (P.length ? '<div class="chips">' + P.map(function (p) { return '<button class="chip' + (S.where === p ? ' on' : '') + '" data-a="place" data-v="' + esc(p) + '">' + esc(p) + '</button>'; }).join('') + '</div>' : '') +
+      '<input id="where" value="' + esc(S.where) + '" placeholder="Company or address" autocomplete="off" autocapitalize="words">' +
+      '<div class="chips">' + WHY.map(function (w) { return '<button class="chip' + (S.why === w ? ' on' : '') + '" data-a="why" data-v="' + esc(w) + '">' + w + '</button>'; }).join('') + '</div>' +
+      (go === 'past' ? '<div style="display:flex;gap:10px;margin-top:6px"><label class="small" style="flex:1">Left at<input id="t0" type="time" value="' + tnow(-60) + '"></label><label class="small" style="flex:1">Back at<input id="t1" type="time" value="' + tnow(0) + '"></label></div>' : '') +
+      (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '') + big(go, go === 'past' ? '💾 Save this trip' : '🚚 Go') + '<button class="chip" data-a="form" data-v="">Cancel</button></div>';
+  }
+  function tnow(m) { var d = new Date(Date.now() + m * 60000); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function login() {
+    var P = J('wt-staff', []), drivers = (Array.isArray(P) ? P : []).filter(function (p) { return p && p.active !== false && (p.id === 'bill' || /driver/i.test(p.area || '')); });
+    if (!drivers.length) drivers = [{ id: 'bill', name: 'Bill' }];
+    if (!S.who) { S.who = drivers[0].id; S.whoName = drivers[0].name; }
+    var h = '<div class="card"><h2 style="margin:0 0 8px">Who is driving?</h2><div class="chips">' + drivers.map(function (p) { return '<button class="chip' + (S.who === p.id ? ' on' : '') + '" data-a="who" data-v="' + esc(p.id) + '">' + esc(p.name || p.id) + '</button>'; }).join('') + '</div>' +
+      '<p class="muted">Your PIN — once. This phone remembers you after that.</p><div class="dots">' + S.pin.replace(/./g, '•') + '</div>' +
+      '<div class="pin">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'].map(function (k) { return '<button data-a="' + (k === 'ok' ? 'pinok' : 'key') + '" data-v="' + k + '"' + (k === 'ok' ? ' style="background:var(--go);color:#fff;font-weight:800"' : '') + '>' + (k === 'del' ? '⌫' : k === 'ok' ? (S.busy ? '…' : 'OK') : k) + '</button>'; }).join('') + '</div>' + (S.err ? '<p class="err">' + esc(S.err) + '</p>' : '') + '</div>';
+    return h;
+  }
+  function render() {
+    var h = '';
+    if (S.msg === 'setup') h += '<div class="card err">This phone is signed out of the shop. Open the full app once and have a manager set it up, then come back here.</div>';
+    if (!S.user) { app.innerHTML = h + login(); return; }
+    var x = open(), F = S.form;
+    h += '<p class="muted" style="margin:0 0 8px">Hi ' + esc(S.name || S.user) + ' · <a href="#" data-a="out">not you?</a></p>';
+    if (F === 'past') h += whereForm('✍ A trip you already made', 'past');
+    else if (!x) h += F === 'go' ? whereForm('Where are you going?', 'go') : big('form', '🚚 I’m leaving the shop', false, 'go') + big('form', '✍ I already went — write it down', true, 'past');
+    else { var s = x.stops[x.stops.length - 1] || {};
+      if (F === 'go' || !s.addr) h += '<p class="center muted">Left the shop ' + hm(x.leave) + ' · ' + dur(Date.now() - x.leave) + ' ago</p>' + whereForm(x.stops.length > 1 || s.arr ? 'Where are you going next?' : 'Where are you going?', 'go') + big('back', '🏁 I’m back at the shop', true);
+      else { h += '<div class="card center"><div class="small muted">Left the shop ' + hm(x.leave) + ' · ' + dur(Date.now() - x.leave) + '</div><div class="where">' + (s.arr ? '📍 At ' : '🚚 Driving to ') + esc(s.addr) + '</div>' + (s.why ? '<div class="muted">' + esc(s.why) + '</div>' : '') + (s.arr ? '<div class="small">Got there ' + hm(s.arr) + '</div>' : '') + '</div>';
+        h += !s.arr ? big('arr', '📍 I got there') + big('back', '🏁 I’m back at the shop', true) : big('form', '🚚 Going somewhere else', false, 'go') + big('back', '🏁 I’m back at the shop'); } }
+    var past = mine().filter(function (t) { return t !== x; }).slice(0, 6);
+    if (past.length) h += '<div class="card"><b>Recent runs</b>' + past.map(function (t) { return '<div class="run">' + new Date(t.leave).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ' · ' + hm(t.leave) + ' → ' + (t.back ? hm(t.back) : 'on the road') + '<br><span class="muted">' + (t.stops || []).map(function (s) { return esc(s.addr || '—'); }).join(' → ') + '</span></div>'; }).join('') + '</div>';
+    app.innerHTML = h;
+  }
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-a]'); if (!b) return; e.preventDefault(); var w = document.getElementById('where'); if (w) S.where = w.value; act(b.dataset.a, b.dataset.v); });
+  document.addEventListener('input', function (e) { if (e.target.id === 'where') S.where = e.target.value; });
+  window.addEventListener('online', function () { S.online = true; flush(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { load(); flush(); render(); } });
+  setInterval(function () { if (!document.hidden && document.activeElement && document.activeElement.tagName !== 'INPUT') render(); }, 60000);
+  setInterval(flush, 30000);
+  render(); status(); load(); flush();
+})();
+</script>
+</body></html>
