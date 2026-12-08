@@ -5,7 +5,7 @@
    upsert(row){ up=row; const i=DB.docs.findIndex(d=>d.col===row.col&&d.id===row.id); if(i>=0)DB.docs[i]=row; else DB.docs.push(row); return Promise.resolve({error:null}); },
    then(res,rej){ if(window.__FAIL) return Promise.resolve({data:null,error:{message:'offline'}}).then(res,rej); let rows=DB.docs.filter(d=>Object.keys(f).every(k=>d[k]===f[k])); const data= api._one ? (rows[0]||null) : rows; return Promise.resolve({data,error:null}).then(res,rej);} }; return api; }
  const sb = { auth:{ signInWithPassword:async()=>({error:null}), getSession:async()=>({data:{session:{user:{email:'t@t'}}}}), onAuthStateChange(){}, signOut:async()=>({}) },
-   from:(t)=>q(t), channel(){ const c={ on(){return c;}, subscribe(){return c;} }; return c; }, removeChannel(){},
+   realtime:{ setAuth(){} }, from:(t)=>q(t), channel(){ const c={ on(){return c;}, subscribe(){return c;} }; return c; }, removeChannel(){},
    rpc:async(n,p)=>{ window.__RPCN=(window.__RPCN||0)+1; if(window.__FAIL) return {data:null,error:{message:'offline'}}; window.__RPC.push([n,p]); if(n==='staff_roster')return {data:ROSTER,error:null}; if(n==='acquire_lease') return {data:true,error:null}; if(n==='po_lookup') return {data:(window.__PO||[]),error:null}; if(n==='vendor_lookup') return {data:[],error:null}; return {data:null,error:null}; },
    storage:{ from(){ return { download:async()=>({data:new Blob()}), upload:async()=>({error:null}), getPublicUrl:()=>({data:{publicUrl:''}}) }; } }, functions:{ invoke:async()=>({}) } };
  window.supabase = { createClient: () => sb };
