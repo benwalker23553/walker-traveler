@@ -1380,10 +1380,14 @@ window.WT_ESP = [
         job.blocked = null; break;
       case 'editStep': {
         if (!isApprover(ctx.u)) fail('Only an approved signer can change a step.');
-        const tx = String(p.text || '').trim(); if (!tx) fail('Type the instruction.'); if (!String(p.reason || '').trim()) fail('Give a reason for the change.');
-        const n = job.ops[i].n; job.edits = job.edits || {}; const was = job.edits[n] ? job.edits[n].text : '(master text)';
-        job.edits[n] = { text: tx, by: ctx.u.id, at: ctx.at, reason: p.reason.trim() };
-        log(job, ctx, 'Step changed', 'Op ' + n + ' · ' + p.reason.trim() + ' · was: ' + was.slice(0, 120) + ' · now: ' + tx.slice(0, 160)); break;
+        const tx = String(p.text || '').trim(), o = job.ops[i], mv = p.station && p.station !== o.station && STATIONS.some((x) => x.id === p.station);
+        if (!tx && !mv) fail('Type the instruction.'); if (!String(p.reason || '').trim()) fail('Give a reason for the change.'); if (mv && o.st === 'done') fail('This step is already done.');
+        const n = o.n; job.edits = job.edits || {};
+        // Move a step to the area that really does it (Gabriel: 10-1158 op 110 is drilled at the glue station, Dec 8) so it shows on that area's tablet
+        if (mv) { const from = station(o.station).name; o.station = p.station; log(job, ctx, 'Step moved', 'Op ' + n + ' · ' + from + ' → ' + station(p.station).name + ' · ' + p.reason.trim()); }
+        if (tx) { const was = job.edits[n] ? job.edits[n].text : '(master text)'; job.edits[n] = { text: tx, by: ctx.u.id, at: ctx.at, reason: p.reason.trim() };
+          log(job, ctx, 'Step changed', 'Op ' + n + ' · ' + p.reason.trim() + ' · was: ' + was.slice(0, 120) + ' · now: ' + tx.slice(0, 160)); }
+        break;
       }
       case 'crewJoin': {
         if (!ctx.u) fail('Sign in first.'); op = job.ops[i]; if (!op || op.st === 'done') fail('This step is finished.');
@@ -1617,7 +1621,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-08 10:30';
+  const APP_BUILD = '2026-12-08 10:45';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -4922,7 +4926,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
       case 'extra': h = '<h2>Made extra · op ' + op.n + '</h2><p class="muted">Scheduled ' + esc(String(j.qty - (j.extra || 0))) + ', ' + op.qtyIn + ' at this op now. Enter how many MORE were made and they are added to this op and the job total.</p>' + tiles('reason', ['Extra cut from bar / raw stock', 'Customer asked for more', 'Stock / spares', 'Other'], m) + inp('qty', 'How many more?', m, 'type="number" inputmode="numeric" min="1"') + '<label>Note<textarea data-f="note" id="m-note" placeholder="Optional">' + esc(m.note || '') + '</textarea></label>' + foot('Add ' + (Number(m.qty) > 0 ? Math.floor(Number(m.qty)) + ' ' : '') + 'extra'); break;
       case 'scrap': h = '<h2>Log bad parts · op ' + op.n + '</h2><p class="muted">Use this any time during the run. Bad parts from a supplier? Pick Supplier part bad. They are counted as scrap and already included when you finish the operation.' + (op.scrap ? ' Logged so far: ' + op.scrap + '.' : '') + '</p>' + tiles('reason', W.HOLD_REASONS, m) + supF(m) + inp('qty', 'How many are bad?', m, 'type="number" inputmode="numeric" min="1"') + '<label>Note<textarea data-f="note" id="m-note" placeholder="Type, or tap the microphone on the keyboard and speak">' + esc(m.note || '') + '</textarea></label>' + foot('Log bad parts'); break;
       case 'hold': h = '<h2>Raise a hold · op ' + op.n + '</h2><p class="muted">Use this when parts can\'t be used yet, including bad parts from a supplier before or during the job. Tag the parts and set them aside. Quality decides: return to supplier, rework, use as is or scrap.</p>' + tiles('reason', W.HOLD_REASONS, m) + supF(m) + inp('qty', 'Quantity affected', m, 'type="number" inputmode="numeric" min="1"') + '<label>Note<textarea data-f="note" id="m-note" placeholder="Type, or tap the microphone on the keyboard and speak">' + esc(m.note || '') + '</textarea></label>' + foot('Put on hold', 'stop'); break;
-      case 'editStep': h = '<h2>Edit step · op ' + op.n + '</h2><p class="muted">Changes this job only. The master traveler stays the same. The change and the old text go in the record.</p><label>Instruction<textarea data-f="text" id="m-text" style="min-height:160px">' + esc(m.text || '') + '</textarea></label>' + inp('reason', 'Reason for the change', m) + foot('Save change'); break;
+      case 'editStep': h = '<h2>Edit step · op ' + op.n + '</h2><p class="muted">Changes this job only. The master traveler stays the same. The change and the old text go in the record.</p><label>Instruction<textarea data-f="text" id="m-text" style="min-height:160px">' + esc(m.text || '') + '</textarea></label><label>Done in which area<select data-f="station">' + W.STATIONS.map((x) => '<option value="' + x.id + '"' + ((m.station || op.station) === x.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label><p class="small muted">Change the area when another department really does this step — it moves to that area\'s tablet.</p>' + inp('reason', 'Reason for the change', m) + foot('Save change'); break;
       case 'skip': { const nx = j.ops[m.i + 1]; h = '<h2>⤼ Skip op ' + esc(op.n) + ' · ' + esc(W.station(op.station).name) + '</h2><p class="muted"><span class="mono">' + esc(j.pn) + '</span> · ' + op.qtyIn + ' pcs. They go straight on to ' + (nx ? 'op ' + esc(nx.n) + ' at ' + esc(W.station(W.finalDest(j, m.i)).name) : 'the end of the traveler') + '. A supervisor must sign.</p>' +
         tiles('reason', ['Not needed on this job', 'Already done at another step', 'Engineering / customer says skip', 'Done by outside vendor', 'Other'], m) + '<label>Note (optional)<input data-f="note" id="m-note" class="field" value="' + esc(m.note || '') + '"></label>' +
         '<h3>Supervisor signs</h3>' + who(m, true, op.station) + (m.who ? pad(m) : '<p class="small muted">No supervisor here? <button class="btn sm" data-a="skipAsk" data-job="' + esc(j.id) + '" data-i="' + m.i + '">🔔 Send to supervisor’s phone</button></p>') + foot('Skip step', 'go'); break; }
@@ -5215,7 +5219,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
         const id = 'c-' + Date.now().toString(36), x = { who: m.who, what, by: ui.user.id, at: Date.now() }; (store.credits = store.credits || {})[id] = x;
         store.db.doc('credits/' + id).set(x).catch(() => toast('Not saved. Check Wi-Fi.', 'bad')); closeModal(); usageLoad(true); toast('Credit given to ' + nm(m.who)); return render(); }
       case 'rlNo': { const x = store.redlines[m.id]; if (!String(m.why || '').trim()) return toast('Say why.', 'bad'); saveRl(Object.assign(W.clone(x), { status: 'rejected', okBy: ui.user.id, okAt: Date.now(), noWhy: m.why.trim() })); rlAlert(x, [x.by].filter((v) => v && v !== ui.user.id), 'Traveler change not approved', m.why.trim()); closeModal(); return toast('Change rejected'); }
-      case 'editStep': ok = run(m.job, 'editStep', { i: m.i, text: m.text, reason: m.reason }); if (ok) toast('Step changed for this job'); break;
+      case 'editStep': ok = run(m.job, 'editStep', { i: m.i, text: m.text === m.text0 ? '' : m.text, station: m.station || '', reason: m.reason }); if (ok) toast('Step changed for this job'); break;
       case 'move': { const nb = Math.max(1, Math.floor(Number(m.boxes) || 1)), q = Math.floor(Number(m.qty)); let j2 = store.jobs[m.job];
         if (!(q >= 1)) return toast('Enter how many pieces are moving.', 'bad'); if (nb > q) return toast('More boxes than pieces.', 'bad'); if (nb > 60) return toast('60 boxes at most in one move.', 'bad');
         const base = Math.floor(q / nb), rem = q - base * nb, ids = [], at = Date.now(), ops = [];
@@ -5830,7 +5834,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
       if (d.m === 'move') { const next = j.ops[i + 1]; return openModal({ type: 'move', job, i, dest: W.finalDest(j, i), boxes: 1, qty: j.ops[i].st === 'running' ? '' : W.unmoved(j, i), direct: false, reason: '' }); }
       if (d.m === 'receive') { const l = j.lots.find((x) => x.id === d.lot); return openModal({ type: 'receive', job, lot: d.lot, count: l.qty }); }
       if (d.m === 'reroute') { const l = j.lots.find((x) => x.id === d.lot); return openModal({ type: 'reroute', job, lot: d.lot, dest: l.expect }); }
-      if (d.m === 'editStep') { const ed = (j.edits || {})[op.n]; return openModal({ type: 'editStep', job, i, text: ed ? ed.text : rop(W.routing(j.rid), j, i).text, reason: '' }); }
+      if (d.m === 'editStep') { const ed = (j.edits || {})[op.n]; { const t0 = ed ? ed.text : rop(W.routing(j.rid), j, i).text; return openModal({ type: 'editStep', job, i, text: t0, text0: t0, station: op.station, reason: '' }); } }
       if (d.m === 'skip') return openModal({ type: 'skip', job, i, reason: '', note: '', who: ui.user && W.isApprover(ui.user) ? ui.user.id : null, pin: '' });
       if (d.m === 'crew') { const jj = store.jobs[d.job], oo = jj && jj.ops[Number(d.i)], mine = !d.other && oo && ui.user ? W.crewOpen(oo).find((c) => c.who === ui.user.id) : null; return openModal({ type: 'crew', job: d.job, i: Number(d.i), other: !!d.other, who: d.other ? '' : (ui.user ? ui.user.id : ''), tasks: mine ? mine.tasks.slice() : (!d.other && ui.user && lastCombo(ui.user.id) ? lastCombo(ui.user.id).slice() : []) }); }
       if (d.m === 'buildTrav') return openModal({ type: 'buildTrav', pn: d.pn || '', qty: d.qty || '', d: d.desc || '', sales: d.sales || '', cust: d.cust || '', po: d.po || '', due: d.due || '', st: '', acts: [], words: '' });
