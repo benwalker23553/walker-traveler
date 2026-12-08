@@ -1008,7 +1008,7 @@ window.WT_ESP = [
   // Spot welding needs a first article approved (Gabriel, Dec 3) — goes through Start setup like metal.
   const quickSt = (st) => st === 'weld' || st === 'fweld';
   // Paint and wash: no first article (Ben, Dec 3) — do the parts, tap Done.
-  const noFaSt = (st) => st === 'powder' || st === 'wash';
+  const noFaSt = (st) => st === 'powder' || st === 'wash' || st === 'glue'; // glue / assembly: no setup, no first article — Start, then Done with the count (Luis Herrera, Dec 8)
   const quickGo = (st) => quickSt(st) || noFaSt(st);
   const shipOk = (job) => !!(job.ship && String(job.ship.po || '').trim() && String(job.ship.sales || '').trim());
   function newJob(p, ctx) {
@@ -1617,7 +1617,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-08 10:02';
+  const APP_BUILD = '2026-12-08 10:30';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -4164,7 +4164,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
         if (!inc.length && ui.user) { const k = j.ops.findIndex((o) => o.st === 'ready'); if (k >= 0 && k < i && !W.opLocked(j, k) && !W.opLocked(j, i)) { msg += ' <b>Doing this step before op ' + esc(j.ops[k].n) + '?</b> Tap the button — the ' + j.ops[k].qtyIn + ' pcs come here and the step order is saved for next time.'; sec += '<button class="btn primary go" data-a="doFirst" data-job="' + id + '" data-i="' + i + '" data-k="' + k + '">⇄ Do this step now — before op ' + esc(j.ops[k].n) + '</button>'; } }
         if (inc.length || !main) main = inc.map((l) => l.to === op.station ? '<button class="btn primary go" data-m="receive" data-job="' + id + '" data-lot="' + esc(l.id) + '">Receive ' + esc(l.id) + ' · ' + l.qty + ' pcs</button>' : '<button class="btn primary" data-m="reroute" data-job="' + id + '" data-lot="' + esc(l.id) + '">' + esc(l.id) + ' went to ' + esc(W.station(l.to).name) + ' — send it to ' + esc(W.station(op.station).name) + '</button>').join(''); break; }
       case 'ready': case 'setup': case 'setup_done':
-        if ((FA || W.quickGo(op.station)) && !W.isSetupStep(j, i) && !j.blocked && !holds.length && !op.paused) { msg = W.noFaSt(op.station) ? op.qtyIn + ' pcs here. ' + (op.station === 'powder' ? 'Paint' : 'Wash') + ' them, then tap <b>✔ Done</b>. No first article on this step. Next: ' + esc(W.station(W.finalDest(j, i)).name) + '.' : W.quickSt(op.station) ? op.qtyIn + ' pcs here. Weld them, then tap <b>✔ Done</b> and take a photo of the welds / fixture. The supervisor signs and they go to ' + esc(W.station(W.finalDest(j, i)).name) + '.' : op.qtyIn + ' pcs here. Build it, then tap <b>✔ Done</b> — the inspector signs it.'; main = A('faDone', '✔ Done — all ' + (op.qtyIn - (op.scrap || 0)) + ' good', 'primary go') + A('startStep', '▶ Start (time this step)', ''); sec = M('block', 'Can’t start', 'sm'); break; }
+        if ((FA || W.quickGo(op.station)) && !W.isSetupStep(j, i) && !j.blocked && !holds.length && !op.paused) { msg = W.noFaSt(op.station) ? op.qtyIn + ' pcs here. ' + (op.station === 'powder' ? 'Paint' : op.station === 'glue' ? 'Glue / assemble' : 'Wash') + ' them, then tap <b>✔ Done</b>. No first article on this step. Next: ' + esc(W.station(W.finalDest(j, i)).name) + '.' : W.quickSt(op.station) ? op.qtyIn + ' pcs here. Weld them, then tap <b>✔ Done</b> and take a photo of the welds / fixture. The supervisor signs and they go to ' + esc(W.station(W.finalDest(j, i)).name) + '.' : op.qtyIn + ' pcs here. Build it, then tap <b>✔ Done</b> — the inspector signs it.'; main = A('faDone', '✔ Done — all ' + (op.qtyIn - (op.scrap || 0)) + ' good', 'primary go') + A('startStep', '▶ Start (time this step)', ''); sec = M('block', 'Can’t start', 'sm'); break; }
         if (W.isSetupStep(j, i) && !j.blocked) { msg = '<b>Setup step — no parts are run here.</b> ' + (op.st === 'setup' ? 'Setup running · ' + fDur(W.dur(op, 'setup', Date.now())) + '. Tap Setup done when it is ready.' : 'Do the setup, then tap Setup done. The ' + op.qtyIn + ' pcs go on to the next step, where the run starts.');
           main = op.st === 'setup' ? A('setupDone', '✔ Setup done — next step', 'primary go') : A('startSetup', 'Start setup', 'primary go') + A('setupDone', '✔ Setup already done — next step', ''); sec = M('block', 'Can’t start', 'sm'); break; }
         if (op.st === 'setup') { msg = 'Setup running · ' + fDur(W.dur(op, 'setup', Date.now())); main = M('setup', 'Finish setup'); break; }
