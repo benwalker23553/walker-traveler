@@ -991,7 +991,9 @@ window.WT_ESP = [
     // molds and fixtures (FX…) are one-offs — exceptions to the CNC setup rule
     const moldFx = /^FX/i.test(String(job.pn || '')) || /\bMOLD\b|\bFIXTURE\b/i.test(String((r && r.name) || '') + ' ' + String(job.name || ''));
     if (!moldFx && (op.station === 'cnc' || (r && (r.wo || /^(WO|STK|CWO):|^M:CNC/.test(String(job.rid || '')))))) {
-      if (/\bSET\s*-?\s*UP\b/i.test(t)) return true;
+      // a traveler with its own SETUP step (Ben, Dec 14: every CNC job starts with one) — that step is the setup, every other step is a run (first article + batch, no new setup)
+      if (r && r.ops && r.ops.some((o) => o.setup === true)) return false;
+      if (/\bSET\s*-?\s*UP\b(?!\s*SHEET)/i.test(t) && !/\bRUN\b|\bFIRST\s+ARTICLE\b/i.test(t)) return true; // "use attached setup sheet … run first article" is a run step
       const PROD = /\bRUN\b|\bCUT\b|\bDRILL|\bMAKE\b(?!\s+SURE)|\bBORE\b|\bTURN\s+(THE\s+)?O\.?D|\bMACHINE\s+(STACK|PART|THE\s+PART)|\bMILL\b(?!\s+USING)/i, txt = (k) => { const o = job.ops[k]; const x = r && r.ops ? (r.ops.find((q) => q.n === (o && o.n)) || r.ops[k]) : null; return String((x && x.text) || ''); };
       for (let k = 0; k <= i; k++) if (PROD.test(txt(k))) return false;
       return true;
@@ -1634,7 +1636,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-14 11:10';
+  const APP_BUILD = '2026-12-14 11:40';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3857,14 +3859,14 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     const mat = ((store.cncMat || []).find((x) => String(x.used || '').toUpperCase().split(/[\s/,]+/).indexOf(P) >= 0) || {}).mat || '';
     const T = (t) => ({ station: 'cnc', mach: ['CNC'], text: t });
     const steps = [
-      T('SETUP: PULL THE PRINT FOR ' + P + ' AND THE RAW STOCK' + (mat ? ' (' + mat.toUpperCase() + ')' : '') + '. SET UP THE LATHE / MILL, RUN ONE PIECE AND GET FIRST ARTICLE APPROVAL FROM Q.A.'),
+      Object.assign(T('SETUP: PULL THE PRINT FOR ' + P + ' AND THE RAW STOCK' + (mat ? ' (' + mat.toUpperCase() + ')' : '') + '. SET UP THE LATHE / MILL (TOOLS, PROGRAM, JAWS). NO PARTS ARE RUN ON THIS STEP — THE FIRST ARTICLE IS ON THE RUN STEP.'), { setup: true }),
       T('RUN ' + (q ? q + ' PCS OF ' : '') + P + (d ? ' — ' + d.toUpperCase() : '') + ' TO THE PRINT. CHECK EVERY 10TH PIECE.'),
       T('DEBURR. NO BURRS OR SHARP EDGES. CHASE THREADS IF NEEDED.'),
       { station: 'wash', mach: ['WASH'], text: 'WASH AND DRY ' + P + '. COUNT THEM. (MIGUEL)' },
       { station: 'metal', mach: ['METAL'], text: 'DELIVER ' + P + ' TO WHERE THE PARTS ARE NEEDED (E.G. WELDING) AND CLOSE THE WORK ORDER. (GABRIEL)' }];
     rt = { id: rid, wo: true, cncwo: true, master: false, floor: 'cnc', pn, wpn: pn, name: d || 'CNC work order', kind: 'CNC WORK ORDER', form: 'CNC department work order · from the CNC log', fa: false, travRev: 'WO', travDate: new Date().toLocaleDateString('en-US'), dwgRev: '—', customer: String(r.n || 'N/A'), material: mat, risk: '', moveTo: 'stage',
       file: '', extra: [], dw: '', docs: [], by: ui.user ? ui.user.id : '', at: Date.now(),
-      ops: steps.map((x, k) => ({ n: String((k + 1) * 10).padStart(3, '0'), station: x.station, mach: x.mach, text: x.text })) };
+      ops: steps.map((x, k) => Object.assign({ n: String((k + 1) * 10).padStart(3, '0'), station: x.station, mach: x.mach, text: x.text }, x.setup ? { setup: true } : {})) };
     W.ROUTINGS.push(rt); return rt;
   }
   function stackRouting(r) {
@@ -3873,6 +3875,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     const mat = ((store.cncMat || []).find((x) => /stack/i.test(String(x.used || '')) && String(x.used || '').toUpperCase().split(/[\s/,]+/).some((w) => w.length > 3 && size.toUpperCase().indexOf(w) >= 0)) || {}).mat || '';
     const T = (t) => ({ station: 'cnc', mach: ['CNC'], text: t });
     const steps = [
+      Object.assign(T('SETUP: PULL THE STACK SIZE CHART AND MATERIAL. SET THE COLD SAW STOP TO LENGTH AND SET UP THE LATHE (TOOLS, PROGRAM, JAWS) FOR ' + size.toUpperCase() + '. NO PARTS ARE RUN ON THIS STEP.'), { setup: true }),
       T('CUT ALUMINUM TUBE TO LENGTH ON THE COLD SAW FOR: ' + size.toUpperCase() + (mat ? '. MATERIAL: ' + mat.toUpperCase() : '. MATERIAL: ALUMINUM TUBE PER CNC MATERIAL LIST') + '. CUT ONE PIECE, DEBURR AND GET FIRST ARTICLE APPROVAL.'),
       T('MACHINE STACK ON THE LATHE TO THE SIZE ON THIS TRAVELER (' + size.toUpperCase() + '). FACE BOTH ENDS AND MACHINE THE END THAT PLUGS INTO THE FILTER RUBBER INLET. PER WALKER FILTER STACK STANDARDS: 2 BARBS ON THE FILTER END — FROM THE END: .125” RAMP RISING .037” TO A SHARP STEP (R.007” TIP), .063” FLAT, THEN THE SECOND .125” RAMP AND STEP; NO CHAMFER ON THE BARBED END; .040” x 45° CHAMFER O.D. AND BREAK EDGE I.D. ON THE OTHER END; HEAT-SINK FINS ONLY ON STACKS 3” AND LONGER (.065” FIN, .090” GAP, .095” DEEP, START .750” FROM END, ADD 1 FIN PER EVERY 1/2” OF LENGTH). TEST FIT THE FIRST PIECE IN THE FILTER INLET AND TAKE IT TO Q.A.'),
       T('DEBURR BOTH ENDS. NO BURRS OR SHARP EDGES.'),
@@ -3881,7 +3884,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     rt = { id: rid, wo: true, stack: true, master: false, floor: 'cnc', pn: String(r.pn || '').trim(), wpn: String(r.pn || '').trim(), name: size || 'Machined stack', kind: 'MACHINED STACK',
       form: 'Machined stack · CNC' + (ref ? ' · filter drawing for reference' : ''), fa: false, travRev: 'STACK', travDate: new Date().toLocaleDateString('en-US'), dwgRev: '—', customer: 'N/A', material: mat, risk: '', moveTo: 'stage',
       file: '', extra: [], dw: ref ? ref.dw || '' : '', docs: [], refFilter: ref ? ref.file || ref.id : '', by: ui.user ? ui.user.id : '', at: Date.now(),
-      ops: steps.map((x, k) => ({ n: String((k + 1) * 10).padStart(3, '0'), station: x.station, mach: x.mach, text: x.text })) };
+      ops: steps.map((x, k) => Object.assign({ n: String((k + 1) * 10).padStart(3, '0'), station: x.station, mach: x.mach, text: x.text }, x.setup ? { setup: true } : {})) };
     applyStackDesign(rt); W.ROUTINGS.push(rt); return rt;
   }
   // Parts made in-house that go into an assembly (from the traveler Material box) and have their own master traveler — e.g. 96-012-003.5LWBSX2 needs CD121 baffle plate + CD123 silencer insert
@@ -4188,7 +4191,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
         if (op.st === 'setup') { msg = 'Setup running · ' + fDur(W.dur(op, 'setup', Date.now())); main = M('setup', 'Finish setup'); break; }
         if (op.st === 'setup_done') { msg = 'Setup done. Make the first article for approval.'; main = A('startFirst', 'Start first article', 'primary go'); break; }
         if (j.blocked) { msg = 'Not ready to run: ' + esc(j.blocked.reason) + '.'; main = '<button class="btn primary" data-a="unblock" data-job="' + id + '">' + (j.blocked.auto ? 'Supervisor: start without receipt' : 'Mark ready') + '</button>'; }
-        else if (i > 0 && j.ops[i - 1].setupOnly) { msg = op.qtyIn + ' pcs here. Setup is done (op ' + esc(j.ops[i - 1].n) + ') — start the run: make the first article for approval.'; main = A('startFirst', '▶ Start the run — first article', 'primary go') + A('startSetup', 'More setup first', ''); sec = M('block', 'Can’t start', 'sm'); }
+        else if (i > 0 && (j.ops[i - 1].setupOnly || (j.floor === 'cnc' || op.station === 'cnc') && j.ops.slice(0, i).some((o, k) => o.setupOnly || W.isSetupStep(j, k)))) { msg = op.qtyIn + ' pcs here. ' + (j.ops[i - 1].setupOnly ? 'Setup is done (op ' + esc(j.ops[i - 1].n) + ')' : 'The setup step for this job is done') + ' — start the run: make the first article for approval.'; main = A('startFirst', '▶ Start the run — first article', 'primary go') + A('startSetup', 'More setup first', ''); sec = M('block', 'Can’t start', 'sm'); }
         else { msg = op.qtyIn + ' pcs here and ready.'; main = A('startSetup', 'Start setup', 'primary go') + A('startFirst', 'No setup needed — start first article', ''); sec = M('block', 'Can’t start', 'sm'); }
         break;
       case 'first_piece': msg = 'Make the first article, then call a supervisor.'; main = A('reqFirst', 'Request first-article approval'); break;
@@ -5556,7 +5559,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
       if ((sx.kind === 'merge' || sx.kind === 'del') && sx.drop) ops = ops.filter((o) => String(o.n) !== String(sx.drop));
       if (sx.kind === 'add' && sx.text && !ops.some((o) => String(o.n) === String(sx.n))) {
         const top = String(x.n) === '000', k = top ? -1 : ops.findIndex((o) => String(o.n) === String(x.n)), near = top ? (ops[0] || {}) : (ops[k] || ops[ops.length - 1] || {});
-        ops.splice(top ? 0 : k < 0 ? ops.length : k + 1, 0, { n: sx.n, station: sx.station || near.station, mach: [sx.mach || (near.mach || [])[0] || '—'], text: sx.text, added: x.id });
+        ops.splice(top ? 0 : k < 0 ? ops.length : k + 1, 0, Object.assign({ n: sx.n, station: sx.station || near.station, mach: [sx.mach || (near.mach || [])[0] || '—'], text: sx.text, added: x.id }, typeof sx.setup === 'boolean' ? { setup: sx.setup } : {}));
       }
     });
     rt.ops = ops; applyOpOrder(rt);
