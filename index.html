@@ -1644,7 +1644,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-14 14:40';
+  const APP_BUILD = '2026-12-14 15:20';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -3558,6 +3558,18 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
       save(j); const PB = m.blobs || [], PL = (j.lines || []).map((x) => x.pn); closeModal(); openJob(j.id); setTimeout(() => assignJob(j, ui.user.id, j.ops[0].station), 300);
       if (PB.length && window.WT_SB) (async () => { for (let k = 0; k < PB.length; k++) { const pth = 'photos/build/' + so + '-' + (k + 1) + '-' + Date.now().toString(36) + '.jpg'; const u = await window.WT_SB.storage.from('files').upload(pth, PB[k], { contentType: 'image/jpeg' }); if (!u.error) run(j.id, 'jobNote', { text: 'Drawing / sketch' + (PL[k] ? ' — ' + PL[k] : '') + ' (traveler written from it)', photo: pth }); } })(); toast((first ? 'New traveler started' : 'Traveler issued from the steps built last time') + ' · #' + so); }
     catch (err) { if (err.user) toast(err.message, 'bad'); else throw err; } }
+  // Pack-order search found nothing: ask Sage (and what was packed / built) why, instead of a blank "no match" (Rogelio, Dec 14: P88917, P88918, P88841…)
+  const PKL = {};
+  function pkMiss(q) { const P = ui.pk || {}, sa = P.st && P.st.sage_at ? +new Date(P.st.sage_at) : 0;
+    if (P.at && Date.now() - P.at > 120000 && !P.busy) packLoad(true); // the list on this tablet may be old — fetch it again
+    let L = PKL[q]; if (!L) { L = PKL[q] = { busy: true }; window.WT_SB.rpc('so_lookup', { p_so: q }).then((r) => { PKL[q] = r.error ? { err: r.error.message } : (r.data || {}); if (ui.view === 'pack') render(); }, () => { PKL[q] = { err: 'No connection' }; if (ui.view === 'pack') render(); }); }
+    const next = (() => { const d = new Date(); d.setMinutes(8, 0, 0); if (d.getTime() <= Date.now()) d.setHours(d.getHours() + 1); return d; })(), lastS = sa ? fTime(sa) : 'never';
+    if (L.busy) return '<div class="empty">Looking up ' + esc(q) + ' in Sage…</div>';
+    if (L.so && L.src !== 'history') { if (sa && Date.now() - sa > 2 * 3600000) { /* old read: say so */ } const T = (L.trav || []).map((t) => String(t).replace(/^so-/, '#')).join(', ');
+      return '<div class="banner info"><div><b>SO ' + esc(L.so) + ' · ' + esc(L.cust || '') + '</b>' + (L.po ? ' · PO ' + esc(L.po) : '') + ' is an open Sage order, but it is not on this packing list' + (T ? ' — it is built and packed on traveler <b>' + esc(T) + '</b>. Search that traveler number at the top.' : ' — it is a Shipping Advisor / OEM order, packed on its final assembly traveler.') +
+        '<br><span class="small">' + (L.lines || []).map((l) => esc((l.open != null ? l.open : l.qty) + ' × ' + (l.pn || '') + ' ' + (l.d || ''))).join(' · ') + '</span></div></div>'; }
+    if (L.so && L.src === 'history') return '<div class="banner ok"><div><b>SO ' + esc(L.so) + ' · ' + esc(L.cust || '') + '</b> is already shipped / invoiced in Sage — nothing left to pack.' + ((L.trav || []).length ? ' Traveler: ' + esc(L.trav.map((t) => String(t).replace(/^so-/, '#')).join(', ')) + '.' : '') + '</div></div>';
+    return '<div class="banner warn"><div><b>' + esc(q) + ' is not in Sage yet.</b> Sage was last read at <b>' + esc(lastS) + '</b>' + (sa && Date.now() - sa > 2 * 3600000 ? ' — that is more than 2 hours ago, so the office PC that reads Sage is off, asleep or stuck. Tell Ben.' : '') + '. An order entered in Sage after that shows here after the next read' + (next ? ' (about ' + esc(next.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })) + ')' : '') + '. If it is older than that, check the number on the packing list with the office.</div><button class="btn sm" data-a="pkReload">⟳ Check again</button></div>'; }
   function renderPack() {
     if (ui.bs) return renderBuild();
     const P = ui.pk || {}; if (!P.at && !P.busy) packLoad();
@@ -3568,7 +3580,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     if (q) R = R.filter((o) => [o.so, o.cust, o.cust_id, o.po].concat(o.lines.map((l) => l.pn + ' ' + l.d)).join(' ').toLowerCase().indexOf(q) >= 0);
     const sa = P.st && P.st.sage_at ? new Date(P.st.sage_at) : null, stale = !sa || Date.now() - sa > 2 * 3600000;
     let h = '<div class="head"><div><h1>📦 Pack orders</h1><p class="muted">Open Sage sales orders that have no traveler. When you pack a line, tap <b>✓ Packed</b> — the parts come out of inventory right away (by the Material box on the master traveler). Shipping Advisor / OEM orders are not here: they are built and packed on their final assembly traveler. Sign in first so it records who packed it.</p></div><button class="btn sm" data-a="pkReload">↻ Refresh</button></div>';
-    h += '<div class="banner ' + (stale ? 'warn' : 'info') + '"><div>Sage last read: <b>' + (sa ? esc(fTime(+sa)) : 'never') + '</b>' + (stale ? ' — new Sage orders are not coming in. The office PC that reads Sage (Ben\'s computer) has to be on and signed in to Windows — check it is awake. Orders entered after this time will not show here yet.' : ' · updates every 15 minutes') + '</div></div>';
+    h += '<div class="banner ' + (stale ? 'warn' : 'info') + '"><div>Sage last read: <b>' + (sa ? esc(fTime(+sa)) : 'never') + '</b>' + (stale ? ' — new Sage orders are not coming in. The office PC that reads Sage (Ben\'s computer) has to be on and signed in to Windows — check it is awake. Orders entered after this time will not show here yet.' : ' · Sage is read every hour at :08, so a brand-new order can take up to an hour to show') + '</div></div>';
     if (P.err) h += '<div class="banner warn"><div>' + esc(P.err) + '</div></div>';
     if (!ui.user) h += '<div class="banner warn"><div><b>Sign in to pack.</b> Tap your name and PIN so the packing is recorded under you.</div><button class="btn sm" data-m="login">Sign in</button></div>';
     h += '<div class="row" style="gap:8px;flex-wrap:wrap;margin:8px 0"><input id="pk-q" class="field" style="flex:1;min-width:220px" placeholder="Sales order #, customer, PO or part #" value="' + esc(ui.pkQ || '') + '" autocomplete="off"><button class="btn sm" data-a="pkFind">Search</button>' + (old ? '<button class="btn sm' + (ui.pkOld ? ' sel' : '') + '" data-a="pkOld">' + (ui.pkOld ? 'Hide' : 'Show') + ' orders older than 1 year (' + old + ')</button>' : '') + '<span class="small muted">' + R.length + ' open orders</span></div>';
@@ -3584,7 +3596,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
       return c + '</div>'; }).join('') + (R.length > 60 && !ui.pkMore ? '<button class="btn" data-a="pkMore">Show all ' + R.length + '</button>' : '') + (!R.length ? (() => { const q = String(ui.pkQ || '').trim().toUpperCase().replace(/\s+/g, ''); if (q.length < 3) return '<div class="empty">No open sales orders match.</div>';
         // OEM / final-assembly orders are not on the packing list: point straight at their final assembly traveler
         const F = (store.logs.final || []).filter((r) => [r.so, r.po, r.t, r.pn].some((v) => v && String(v).toUpperCase().replace(/\s+/g, '') === q)).slice(0, 5);
-        if (!F.length) return '<div class="empty">No open sales orders match.</div>';
+        if (!F.length) return pkMiss(q);
         return '<div class="banner info"><div><b>' + esc(ui.pkQ) + ' is packed on its Final Assembly Traveler</b>, not on this list.</div></div>' + F.map((r) => { const lj = store.jobs['so-' + r.t];
           return '<div class="banner ' + (r.s === 'O' || (lj && lj.st !== 'complete') ? 'ok' : 'warn') + '"><div><b>F.A.T. #' + esc(r.t) + '</b> · <span class="mono">' + esc(r.pn) + '</span> × ' + esc(r.q) + (r.so ? ' · SO ' + esc(r.so) : '') + (r.po ? ' · PO ' + esc(r.po) : '') + '<br><span class="small">' + (lj ? (lj.st === 'complete' ? 'Complete on the tablet' : 'Live on the tablet') : r.s === 'O' ? 'Open — tap to go live and pack it' : 'Closed on the log — ask a supervisor to reopen it') + '</span></div>' + (lj ? '<button class="btn primary go" data-open="' + esc(lj.id) + '">Open traveler</button>' : '<button class="btn primary go" data-paper="' + esc(r.t) + '" data-floor="final">Open traveler</button>') + '</div>'; }).join(''); })() : '');
     return h;
@@ -5810,7 +5822,8 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     if (d.a === 'usWrite') { const p = ((ui.us && ui.us.data && ui.us.data.people) || []).find((x) => x.id === d.v); if (p) printWriteUp(p, ui.usK || 'month'); return; }
     if (d.a === 'pkDw') { ui.pkDw = ui.pkDw === d.v ? null : d.v; return render(); }
     if (d.a === 'pkReload') { packLoad(true); return toast('Refreshing…'); }
-    if (d.a === 'pkFind') { ui.pkQ = ($('#pk-q') || {}).value || ''; return render(); }
+    if (d.a === 'pkReload') { Object.keys(PKL).forEach((k) => delete PKL[k]); packLoad(true); return render(); }
+    if (d.a === 'pkFind') { Object.keys(PKL).forEach((k) => delete PKL[k]); ui.pkQ = ($('#pk-q') || {}).value || ''; return render(); }
     if (d.a === 'pkOld') { ui.pkOld = !ui.pkOld; return render(); }
     if (d.a === 'pkMore') { ui.pkMore = true; return render(); }
     if (d.a === 'pkOpen') { ui.pkOpen = ui.pkOpen === d.v ? null : d.v; return render(); }
