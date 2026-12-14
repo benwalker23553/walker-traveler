@@ -965,6 +965,9 @@ window.WT_ESP = [
   const CREW_GROUPS = [['✂ Pleat packs · clipping', PP], ['🫗 Pouring · potting · finishing', POT], ['〰 Wires', WIR]];
   const CREW_FIRST = { pleat: 0, clip: 0, pot: 1, qc: 1, race: 1, wire: 2 };
   const CREW_TASKS = {}; Object.keys(CREW_FIRST).forEach((st) => { CREW_TASKS[st] = PP.concat(POT, WIR); });
+  // Every other work area can have a crew too — two people on one step both get the time, the credit and the log (Rene + Miguel on 1001050, Dec 14)
+  const SHOP_TASKS = ['Running the machine / step', 'Loading / feeding parts', 'Unloading / stacking', 'Deburring', 'Inspecting / counting', 'Setup help', 'Moving parts'];
+  STATIONS.forEach((s) => { if (s.kind === 'work' && !CREW_TASKS[s.id]) CREW_TASKS[s.id] = SHOP_TASKS; });
   const crewOpen = (op) => (op.crew || []).filter((c) => !c.end);
   const selfClose = (st) => SELF_CLOSE.indexOf(st) >= 0;
   // Last step of any traveler: the operator's finish closes it — no supervisor closing signature. Final/packing travelers still need the PO # and Sales Order # first.
@@ -1641,7 +1644,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-14 13:15';
+  const APP_BUILD = '2026-12-14 14:40';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -4980,7 +4983,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
       case 'crew': { const T = W.CREW_TASKS[op.station] || [], sel = m.tasks || [], ppl = assignList().slice().sort((a, b) => (W.sideOf(op.station) === (b.side || '') ) - (W.sideOf(op.station) === (a.side || '')) || a.name.localeCompare(b.name));
         h = '<h2>👥 ' + (m.other ? 'Add someone to' : 'Join') + ' op ' + esc(op.n) + ' · ' + esc(W.station(op.station).name) + '</h2><p class="muted"><span class="mono">' + esc(j.pn) + '</span> · Traveler # ' + esc(j.so) + '. Tap every task ' + (m.other ? 'they are' : 'you are') + ' doing — one or a combo.</p>' +
           (m.other ? '<h3>Who</h3><div class="tiles">' + ppl.map((p) => '<button class="btn ' + (m.who === p.id ? 'sel' : '') + '" data-set="who" data-v="' + esc(p.id) + '"><span>' + esc(p.name) + '</span><small>' + esc(p.area || '') + '</small></button>').join('') + '</div>' : '') +
-          (() => { const f = W.CREW_FIRST[op.station] || 0, G = W.CREW_GROUPS.map((g, k) => [g, k]).sort((a, b) => (a[1] === f ? -1 : b[1] === f ? 1 : a[1] - b[1])).map((x) => x[0]);
+          (() => { if (!(op.station in W.CREW_FIRST)) return '<h3>🔧 What ' + (m.other ? 'they are' : 'you are') + ' doing</h3><div class="tiles">' + T.map((t) => '<button class="btn ' + (sel.indexOf(t) >= 0 ? 'sel' : '') + '" data-a="crewT" data-v="' + esc(t) + '"><span>' + esc(t) + '</span></button>').join('') + '</div>'; const f = W.CREW_FIRST[op.station] || 0, G = W.CREW_GROUPS.map((g, k) => [g, k]).sort((a, b) => (a[1] === f ? -1 : b[1] === f ? 1 : a[1] - b[1])).map((x) => x[0]);
             return G.map((g) => '<h3>' + esc(g[0]) + '</h3><div class="tiles">' + g[1].map((t) => '<button class="btn ' + (sel.indexOf(t) >= 0 ? 'sel' : '') + '" data-a="crewT" data-v="' + esc(t) + '"><span>' + esc(t) + '</span></button>').join('') + '</div>').join(''); })() +
           (crewTip(op.station, j.pn) || '') + foot(m.other ? 'Add to crew' : 'Join'); break; }
       case 'partReq': { const C = cncComps(m.ppn), had = (c) => { const x = (store.partreq || {})[prId(m.so, c.pn)]; return x && x.st !== 'cancel' ? x : null; }, on = (c, k) => (m['c' + k] != null ? m['c' + k] : !had(c));
