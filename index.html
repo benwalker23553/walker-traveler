@@ -1636,7 +1636,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-14 11:40';
+  const APP_BUILD = '2026-12-14 12:05';
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
   function checkBuild() { fetch('index.html?b=' + Date.now(), { cache: 'no-store' }).then((r) => r.text()).then((t) => { const m = /APP_BUILD = '(\d{4}-[^']+)'/.exec(t); if (!m || m[1] === APP_BUILD) return; newBuild = m[1];
@@ -5625,6 +5625,10 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
       if (lines && !(lines[0].qty > 0)) return toast('Enter the quantity for ' + lines[0].pn + '.', 'bad');
       const rid = 'WO:' + so, rt = { id: rid, wo: true, master: false, floor: st.floor, lines, pn: String(st.pn).trim(), wpn: lines ? lines.map((x) => x.pn).join(' / ') : String(st.pn).trim(), name: lines ? lines.map((x) => x.pn + (x.name ? ' ' + x.name : '') + ' ×' + x.qty).join(' + ') : String(st.name).trim() || 'Work order', kind: 'WORK ORDER', form: 'Work order · no master traveler', fa: false, travRev: 'WO', travDate: new Date().toLocaleDateString('en-US'), dwgRev: st.dwgRev || '—', customer: String(st.cust).trim() || 'N/A', material: String(st.mat).trim(), risk: '', moveTo: 'stage', file: '', extra: [], dw: '', docs: [], by: ui.user.id, at: Date.now(),
         ops: steps.map((x, k) => ({ n: String((k + 1) * 10).padStart(3, '0'), station: x.st, mach: [W.station(x.st).name], text: String(x.text).trim() })) };
+      // CNC work orders start with ONE setup step (Ben, Dec 14): the first step if it is a setup, otherwise a setup step is added. Molds and fixtures (FX) are one-offs and stay as written.
+      if (st.floor === 'cnc' && !/^FX/i.test(rt.pn) && !/\bMOLD\b|\bFIXTURE\b/i.test(rt.name)) { const o0 = rt.ops[0];
+        if (o0 && /^\s*(SET\s*-?\s*UP|SETUP|INSTALL|PUT\s+.{0,20}(COLLET|JAWS|CHUCK|FIXTURE))/i.test(o0.text) && !/\bRUN\b|\bFIRST\s+ARTICLE\b/i.test(o0.text)) o0.setup = true;
+        else rt.ops.unshift({ n: '005', station: 'cnc', mach: [W.station('cnc').name], setup: true, text: 'SETUP: PULL THE PRINT FOR ' + rt.pn.toUpperCase() + ' AND THE MATERIAL. SET UP THE MACHINES (TOOLS, PROGRAMS, JAWS / COLLETS) FOR THIS JOB. NO PARTS ARE RUN ON THIS STEP — THE FIRST ARTICLE IS MADE ON THE FIRST RUN STEP.' }); }
       try { W.ROUTINGS.push(rt); const j = W.newJob({ rid, so, qty: lines ? lines.reduce((a, x) => a + x.qty, 0) : st.qty, due: st.due, pri: 50 }, { u: ui.user, at: Date.now() }); j.floor = st.floor; if (lines) j.lines = lines; if (st.dw) run2note(j, st.dw);
         if (store.mode === 'shared') store.db.doc('routings/' + rid.replace(/[^A-Za-z0-9_-]/g, '-')).set(W.clone(rt)).catch(() => toast('Could not save the work order steps. Check the connection.', 'bad'));
         save(j); const PB = st.dwBlobs || (st.dwBlob ? [st.dwBlob] : []), LN = (lines || []).map((x) => x.pn); ui.wo = null; ui.keep = {}; openJob(j.id); toast('Work order ' + so + ' issued');
