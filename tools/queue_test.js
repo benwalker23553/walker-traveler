@@ -1,0 +1,13 @@
+const Q = require('../queue.js'); let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } };
+const idx = Q.demandIndex([{ k: '1001050', eff: '2026-12-01', dflt: false, so_date: '2026-11-01', so: '5001', cust: 'CAT', sos: 1, lvl: 1 }, { k: 'CD173', eff: '2026-12-30', dflt: true, so_date: '2026-11-30', so: '5002', cust: 'Penske', sos: 2, lvl: 0 }, { k: 'CD173', eff: '2026-12-20', dflt: false, so_date: '2026-11-20', so: '5003', cust: 'X', sos: 1, lvl: 0 }]);
+const J = (id, pn, o) => Object.assign({ id, so: id.replace('so-', ''), pn, due: '2026-12-25', pri: 50, rush: false }, o || {});
+const E = [J('so-1', 'STOCK1'), J('so-2', 'CD173'), J('so-3', '586-5323/1001050'), J('so-4', 'X9', { rush: true }), J('so-5', 'STOCK2', { due: '2026-12-01' }), J('so-6', 'Y', {})].map((job) => ({ job, i: 0 }));
+const plan = [{ k: 'j', ref: 'so-6' }, { k: 'p', ref: '1' }];
+const R = Q.rank(E, plan, idx, new Date('2026-12-15T10:00:00').getTime()).map((e) => e.job.id);
+console.log(R.join(' '));
+ok(R.join(' ') === 'so-6 so-1 so-4 so-3 so-2 so-5', 'order');
+ok(Q.demandFor(J('a', 'cd-173'), idx).eff === '2026-12-20', 'earliest wins');
+const r3 = Q.rank(E, [], idx, Date.now()).find((e) => e.job.id === 'so-3'); console.log(Q.reason(r3.k, new Date('2026-12-15T10:00:00').getTime()).t);
+const r2 = Q.rank(E, [], null, Date.now()); console.log(r2.map((e) => e.job.id + ':' + e.k.why).join(' '));
+ok(r2[0].job.id === 'so-4', 'no demand: rush first'); ok(r2[1].job.id === 'so-5', 'then due');
+console.log(bad ? bad + ' FAILED' : 'all passed'); process.exit(bad ? 1 : 0);
