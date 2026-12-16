@@ -823,6 +823,8 @@ window.WT_ESP = [
 
 </script>
 <script src="queue.js"></script>
+<script src="count_items.js"></script>
+<script src="countplan.js"></script>
 <script src="supa.js"></script>
 <script>/* App error log (Dec 14): every script error / failed promise on a tablet is saved once (per message, per build, per day) so the audit agents can see real problems and fix them. Max 8 per page load, never blocks the app. */
 (function(){var seen={},n=0;function rep(msg,src,line,stack){try{msg=String(msg||'').slice(0,300);if(!msg||/ResizeObserver|Script error\.?$/.test(msg))return;var d=new Date(),day=d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(),k=(msg+'|'+(src||'')+'|'+day).replace(/[^A-Za-z0-9]/g,'').slice(0,80);if(seen[k]||n>=8)return;seen[k]=1;n++;
@@ -1657,7 +1659,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-15 14:55';
+  const APP_BUILD = '2026-12-16 15:40';
   window.WT_BUILD = APP_BUILD; window.WT_UI = ui;
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
@@ -1796,6 +1798,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     db.collection('pmjournal').onSnapshot((s) => { const m = {}; s.docs.forEach((d) => { const x = d.data(); if (x && x.id) m[x.id] = x; }); store.pmj = m; if (ui.view === 'pm') render(); }, () => {});
     db.collection('shelf').onSnapshot((s) => { const m = {}; s.docs.forEach((d) => { const x = d.data(); if (x && x.id) m[x.id] = x; }); store.shelf = m; render(); }, () => {});
     db.collection('bins').onSnapshot((s) => { const m = {}; s.docs.forEach((d) => { const x = d.data(); if (x && x.id) m[x.id] = x; }); store.bins = m; render(); }, () => {});
+    db.collection('icount').onSnapshot((s) => { const m = {}; s.docs.forEach((d) => { const x = d.data(); if (x && x.id) m[x.id] = x; }); store.icount = m; CCk = ''; render(); }, () => {});
     db.collection('daycount').onSnapshot((s) => { const m = {}; s.docs.forEach((d) => { const x = d.data(); if (x && x.id) m[x.id] = x; }); store.daycount = m; render(); }, () => {});
     db.collection('cncstock').onSnapshot((s) => { const m = {}; s.docs.forEach((d) => { const x = d.data(); if (x && x.id) m[x.id] = x; }); store.cncstock = m; render(); }, () => {});
     db.collection('partreq').onSnapshot((s) => { const m = {}; s.docs.forEach((d) => { const x = d.data(); if (x && x.id) m[x.id] = x; }); store.partreq = m; render(); setTimeout(partAuto, 2000); }, () => {});
@@ -1998,6 +2001,66 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     sendLabels(html, 'Bin label ' + b.pn + ' · ' + b.loc, Number(o.copies) || 1);
   }
 
+  /* ---------- 🔢 Daily cycle counts (Ben, Dec 16): each person counts a few parts THEY use, every day. Dated counts become the stock baseline. ---------- */
+  // Fallback when nobody has used a part on the tablet yet: people whose area matches the count sheet
+  const CC_AREAS = { A: ['pleat', 'clip'], B: ['pot'], C1: ['metal', 'spot', 'weld', 'wash'], C2: ['metal', 'spot', 'weld', 'wash'], C3: ['metal', 'spot', 'weld', 'wash'], D1: ['pack', 'glue', 'qc', 'fweld'], D2: ['pack', 'glue', 'qc', 'fweld'], E: ['qc', 'pack'] };
+  const CC_CAP = 3;
+  const ccItems = () => window.WT_COUNT_ITEMS || [];
+  const ccItem = (pn) => ccItems().find((x) => WTC.key(x.pn) === WTC.key(pn)) || null;
+  const ccList = () => Object.values(store.icount || {}).filter((c) => c && c.k && !c.void);
+  const ccDay0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const ccToday = (k) => ccList().filter((c) => c.k === k && c.at >= ccDay0()).sort((a, b) => b.at - a.at)[0] || null;
+  const ccLast = (k) => ccList().filter((c) => c.k === k).sort((a, b) => b.at - a.at)[0] || null;
+  let CCP = null, CCk = '';
+  function ccPlan() {
+    if (!window.WTC || !ccItems().length || !store.loaded) return null;
+    const dayStart = ccDay0(), ros = (store.cfg && store.cfg.roster) || [];
+    const k = dayStart + ':' + Object.keys(store.jobs).length + ':' + (store.rtVer || 0) + ':' + ros.length + ':' + ccList().filter((c) => c.at < dayStart).length;
+    if (CCP && CCk === k) return CCP; CCk = k;
+    const users = {}, seen = {}, since = Date.now() - 120 * 864e5; let TBx = {}; try { TBx = travBom(); } catch (e) { TBx = {}; }
+    Object.keys(store.jobs).forEach((id) => { const j = store.jobs[id]; if (!j || !j.ops) return; const ks = String(j.pn || '').split('/').map(WTC.key).filter(Boolean), all = ks.slice(); ks.forEach((x) => (TBx[x] || []).forEach((c) => all.push(WTC.key(c[0]))));
+      j.ops.forEach((o) => (o.seg || []).forEach((s) => { if (!s.by || !(s.s >= since)) return; seen[s.by] = Math.max(seen[s.by] || 0, s.s); all.forEach((x) => { const U = users[x] = users[x] || {}; U[s.by] = (U[s.by] || 0) + 1; }); })); });
+    const okP = (p) => p && p.active !== false && !/^z/.test(p.id) && p.role !== 'manager';
+    const active = ros.filter((p) => okP(p) && (seen[p.id] || 0) > Date.now() - 14 * 864e5).map((p) => p.id);
+    const stOf = (p) => (W.STATIONS.find((s) => s.name === p.area) || {}).id;
+    const gp = {}; Object.keys(CC_AREAS).forEach((s) => { gp[s] = ros.filter((p) => okP(p) && CC_AREAS[s].indexOf(stOf(p)) >= 0).map((p) => p.id); });
+    CCP = WTC.planDay({ items: ccItems(), counts: ccList(), dayStart, users, groupPeople: gp, active, cap: CC_CAP }); CCP.dayStart = dayStart; CCP.active = active; return CCP;
+  }
+  const ccMine = (id) => { const P = ccPlan(); return P && id ? (P.by[id] || []) : []; };
+  const ccOpen = (id) => ccMine(id).filter((it) => !ccToday(WTC.key(it.pn)));
+  function ccBanner() { if (!ui.user) return ''; const L = ccOpen(ui.user.id); if (!L.length) return '';
+    return '<div class="banner warn ccban"><div><b>🔢 ' + esc(ui.user.name.replace(/\.$/, '')) + ', you have ' + L.length + ' part' + (L.length > 1 ? 's' : '') + ' to count today.</b> A few minutes: ' + L.map((it) => '<span class="mono">' + esc(it.pn) + '</span>').join(', ') + '</div><button class="btn primary" data-nav="icount">Count now</button></div>'; }
+  function ccCard(it, mine) { const k = WTC.key(it.pn), t = ccToday(k), last = ccLast(k), b = typeof binOf === 'function' ? binOf(it.pn) : null, sup = canPlan();
+    return '<div class="card ' + (t ? 'b-progress' : it.low ? 'b-hold' : 'b-ready') + '"><span class="c-main"><span class="pn mono">' + esc(it.pn) + (it.low ? ' <span class="pill bad">count first</span>' : '') + '</span><span class="nm">' + esc(it.d) + '</span>' +
+      '<span class="small muted">Sheet ' + esc(it.s) + ' · ' + esc((window.WT_COUNT_GROUPS || {})[it.s] || '') + ' · counted in ' + esc(WTC.isRoll(it) ? 'rolls' : it.u) + '</span>' + (b ? '<span class="small">📍 Bin <b>' + esc(binTxt(b)) + '</b></span>' : '') +
+      (t ? '<span class="small" style="color:var(--ok)"><b>✓ Counted today' + (mine || sup || (ui.user && t.by === ui.user.id) ? ': ' + esc(t.q) + ' ' + esc(t.roll ? 'rolls' : t.u) : '') + ' · ' + esc(nm(t.by)) + ' ' + esc(fTime(t.at)) + '</b></span>' : last ? '<span class="small muted">Last counted ' + esc(fDue(ymd(last.at))) + (sup ? ' · ' + esc(last.q) + ' by ' + esc(nm(last.by)) : '') + '</span>' : '<span class="small muted">Never counted</span>') + '</span>' +
+      '<span class="c-act"><button class="btn ' + (t ? '' : 'go') + '" data-a="ccGo" data-pn="' + esc(it.pn) + '">' + (t ? 'Count again' : 'Count') + '</button></span></div>'; }
+  function renderCount() {
+    const P = ccPlan(), sup = canPlan(), q = String(ui.ccq || '').trim().toUpperCase();
+    let h = '<div class="head"><div><h1>🔢 Daily counts</h1><p class="muted">Each day you get a few parts you work with to count. Count everything on the shelf, racks, floor and WIP area. Rolls: full rolls plus the part roll (half = ½). Write what you see. The date is saved for you.</p></div></div>';
+    if (!P) return h + '<div class="empty">Loading the shop record…</div>';
+    if (ui.user) { const M = ccMine(ui.user.id), open = M.filter((it) => !ccToday(WTC.key(it.pn)));
+      h += '<section class="sec"><div class="ghead" style="border-color:var(--' + (open.length ? 'warn' : 'ok') + ')"><h2>' + esc(ui.user.name.replace(/\.$/, '')) + ' — your counts today</h2><span class="small muted">' + (M.length ? (M.length - open.length) + ' of ' + M.length + ' done' : '') + '</span></div>' +
+        (M.length ? M.map((it) => ccCard(it, true)).join('') : '<div class="empty">Nothing for you today. Thanks! You can still count anything below.</div>') + '</section>'; }
+    else h += '<div class="banner info"><div>Sign in to see the parts you have to count today.</div></div>';
+    h += '<div class="panel"><h2>Count another part</h2><div class="row" style="gap:6px;flex-wrap:nowrap"><input id="cc-q" class="field" style="flex:1" placeholder="Part # or description" autocomplete="off" value="' + esc(ui.ccq || '') + '"><button class="btn" data-a="ccFind">Find</button></div>' +
+      (q ? (() => { const L = ccItems().filter((it) => (it.pn + ' ' + it.d).toUpperCase().indexOf(q) >= 0).slice(0, 20); return L.length ? L.map((it) => ccCard(it, false)).join('') : '<p class="muted">Not on the count list.</p>'; })() : '') + '</div>';
+    if (sup) { const all = ccItems(), d0 = P.dayStart, C = ccList(), cnt30 = new Set(C.filter((c) => c.at > Date.now() - 30 * 864e5).map((c) => c.k)), ever = new Set(C.map((c) => c.k)), todayC = C.filter((c) => c.at >= d0);
+      const ppl = Object.keys(P.by).sort((a, b) => nm(a).localeCompare(nm(b)));
+      h += '<div class="panel"><h2>Supervisor view</h2><div class="row" style="gap:6px;flex-wrap:wrap"><span class="pill ok">Counted last 30 days: <b>' + all.filter((it) => cnt30.has(WTC.key(it.pn))).length + ' of ' + all.length + '</b></span><span class="pill ' + (all.length - ever.size > 0 ? 'warn' : 'ok') + '">Never counted: <b>' + all.filter((it) => !ever.has(WTC.key(it.pn))).length + '</b></span><span class="pill">Counted today: <b>' + todayC.length + '</b></span><span class="pill">Waiting for room: <b>' + P.waiting.length + '</b></span></div>' +
+        '<h3>Today, by person</h3>' + (ppl.length ? '<div class="tbl-wrap"><table><tr><th>Person</th><th>Done</th><th>Parts</th></tr>' + ppl.map((p) => { const L = P.by[p], dn = L.filter((it) => ccToday(WTC.key(it.pn))).length; return '<tr><td>' + esc(nm(p)) + '</td><td><b class="' + (dn === L.length ? 'ok' : 'warn') + '">' + dn + ' / ' + L.length + '</b></td><td class="small mono">' + L.map((it) => (ccToday(WTC.key(it.pn)) ? '✓' : '') + esc(it.pn)).join(', ') + '</td></tr>'; }).join('') + '</table></div>' : '<p class="muted">Nobody assigned yet. People get counts once they have worked on the tablet in the last 14 days.</p>') +
+        (P.noOne.length ? '<details><summary><b>No one to assign · ' + P.noOne.length + '</b> <span class="small muted">nobody active works these on the tablet or in that area — a lead can count them</span></summary>' + P.noOne.slice(0, 30).map((it) => ccCard(it, false)).join('') + '</details>' : '') +
+        '<h3>Latest counts</h3>' + (C.length ? '<div class="tbl-wrap"><table><tr><th>When</th><th>Part</th><th>Count</th><th>By</th><th>Where</th></tr>' + C.sort((a, b) => b.at - a.at).slice(0, 40).map((c) => '<tr><td>' + esc(fTime(c.at)) + '</td><td class="mono">' + esc(c.pn) + '</td><td class="num"><b>' + esc(c.q) + '</b> ' + esc(c.roll ? 'rolls' : c.u) + '</td><td>' + esc(nm(c.by)) + '</td><td>' + esc(c.loc || '') + (c.note ? ' · ' + esc(c.note) : '') + '</td></tr>').join('') + '</table></div>' : '<p class="muted">No counts yet.</p>') + '</div>'; }
+    return h;
+  }
+  function ccSave(m) { const it = ccItem(m.pn); if (!it) return toast('Not on the count list.', 'bad'); const roll = WTC.isRoll(it);
+    const fv = String(m.full == null ? '' : m.full).trim(), pv = String(m.part == null ? '' : m.part).trim();
+    if (fv === '' && (!roll || pv === '')) return toast(roll ? 'Enter the full rolls (0 if none).' : 'Enter how many you counted (0 if none).', 'bad');
+    const f = Number(fv || 0), pt = Number(pv || 0); if (!(f >= 0) || !(pt >= 0) || (roll && pt >= 1)) return toast(roll ? 'Full rolls is a whole number; the part roll is less than 1 (half = 0.5).' : 'Enter a number, 0 or more.', 'bad');
+    const at = Date.now(), k = WTC.key(it.pn), P = ccPlan(), by = ui.user.id;
+    const y = { id: k + '-' + at.toString(36), k, pn: it.pn, d: it.d, s: it.s, u: it.u, roll, full: f, part: roll ? pt : 0, q: roll ? WTC.total(f, pt) : f, loc: String(m.loc || '').trim().toUpperCase(), note: String(m.note || '').trim(), by, at, day: ymd(at), assigned: !!(P && P.who[k] === by) };
+    (store.icount = store.icount || {})[y.id] = y; CCk = ''; if (store.mode === 'shared') store.db.doc('icount/' + y.id).set(y).catch(() => toast('Could not save the count. Check the connection and try again.', 'bad')); else ls.set('wt-icount', JSON.stringify(store.icount)); return y; }
+
   /* ---------- station board ---------- */
   function card(j, i, rank, qk) {
     const op = j.ops[i], b = W.bucket(j, i), h = W.openHolds(j, op.n)[0], why = qk && window.WTQ ? WTQ.reason(qk) : null;
@@ -2038,7 +2101,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     if (s === 'glue' || (ui.user && ui.user.id === 'luisherrera')) { const SL = silNeeds(), now = SL.filter((x) => x.now).length; if (SL.length) h += '<div class="banner ' + (now ? 'warn' : 'info') + '"><div><b>🟡 Silencing material to cut:</b> ' + (now ? now + ' traveler' + (now > 1 ? 's need' : ' needs') + ' it now · ' : '') + SL.length + ' open travelers with a cut step. Cut them before welding needs them.</div><button class="btn primary" data-nav="sil">Open the cut list</button></div>'; }
     if (!store.loaded) h += '<div class="empty">Connecting to the shop record. Jobs released by the office will list here in priority order.</div>';
     else if (!Object.keys(store.jobs).length) h += '<div class="banner info"><div><b>No jobs released yet.</b> Released jobs appear here sorted by priority. A manager releases the first one from Manage → Release job.</div><button class="btn sm" data-nav="manage" data-mtab="release">Release a job</button></div>';
-    h += nextJobBox(RQ) + mineBox() + prioBox();
+    h += ccBanner() + nextJobBox(RQ) + mineBox() + prioBox();
     h += '<div class="cols"><div class="col">' +
       section('Waiting for supervisor', B.approval, 'Nothing is waiting on a signature.') +
       section('Ready to work · run in this order', B.ready, 'No jobs are ready here.') +
@@ -2277,6 +2340,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
       sign: () => tile('data-nav="list" data-lf="sign"', 'Needs a signature', 'First articles and closing signatures', sign, sign ? 'warn' : ''),
       hold: () => tile('data-nav="list" data-lf="hold"', 'On hold', 'Waiting on a disposition', hold, hold ? 'bad' : ''),
       usage: () => tile('data-nav="usage"', '🏆 Leaderboard', 'Who uses the tablets most · $150 a month', null, ''),
+      icount: () => { if (!ui.user) return ''; const M = ccMine(ui.user.id), o = ccOpen(ui.user.id).length; return M.length || canPlan() ? tile('data-nav="icount"', '🔢 Count today', o ? o + ' part' + (o > 1 ? 's' : '') + ' for you to count' : M.length ? 'All done today ✓' : 'Daily counts · who is behind', o || null, o ? 'warn' : '') : ''; },
       bins: () => { const n = Object.keys(store.bins || {}).length; return tile('data-nav="bins"', '📍 Bins & labels', n ? n + ' parts have a home' : 'Where each part lives · print family labels', null, ''); },
       shelf: () => { const S = Object.values(store.shelf || {}), low = S.filter((x) => x.b === '0' || x.b === '50').length; return tile('data-nav="shelf"', '📦 On the shelf', S.length ? S.length + ' parts counted' + (low ? ' · ' + low + ' low' : '') : 'Rough stock counts', low || null, low ? 'warn' : ''); },
       cncreq: () => { const n = reqOpen().length, mine = ui.user && (/cnc/i.test(ui.user.area || '') || W.isApprover(ui.user) || ui.user.role === 'manager'); return mine || n ? tile('data-nav="cncreq"', '🔩 CNC part requests', n ? n + ' waiting · nuts, bungs, fittings' : 'Hardware travelers need from CNC', n || null, n ? 'warn' : '') : ''; },
@@ -2314,8 +2378,8 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     // Each person sees only what they use. Operators: their work. Supervisors, quality and managers: everything.
     const order = !ui.user ? ['ops', 'inout', 'work', 'today', 'board', 'sales', 'pack', 'usage', 'tvmode', 'all', 'asap', 'where', 'pm', 'cal', 'train', 'area']
       : !lead && /sales/i.test(ui.user.area || '') ? ['sales', 'orders', 'xpq', 'where', 'asap', 'board', 'pack', 'ship', 'train', 'area']
-      : !lead ? (/maint/i.test(ui.user.area || '') ? ['phone', 'daycount', 'pm', 'ops', 'mine', 'usage', 'where', 'train', 'area', 'inout'] : ['phone', 'drive', 'ops', 'work', 'mine', 'daycount', 'today', 'xpq', 'ship', 'dock', 'sil', 'board', 'cncreq', 'bins', 'shelf', 'pack', 'sales', 'orders', 'build', 'usage', 'tvmode', 'all', 'asap', 'hold', 'where', 'pm', 'cal', 'train', 'area', 'inout'])
-      : ['xpq', 'work', 'ship', 'dock', 'drive', 'prio', 'stuck', 'usage', 'board', 'sales', 'orders', 'sil', 'build', 'cncreq', 'bins', 'shelf', 'pack', 'tvmode', 'sign', 'ops', 'xl', 'chg', 'pm', 'cal', 'alerts', 'phone', 'all', 'asap', 'hold', 'rl', 'fin', 'issue', 'final', 'lib', 'imp', 'where', 'manage', 'train', 'area', 'inout'];
+      : !lead ? (/maint/i.test(ui.user.area || '') ? ['icount', 'phone', 'daycount', 'pm', 'ops', 'mine', 'usage', 'where', 'train', 'area', 'inout'] : ['icount', 'phone', 'drive', 'ops', 'work', 'mine', 'daycount', 'today', 'xpq', 'ship', 'dock', 'sil', 'board', 'cncreq', 'bins', 'shelf', 'pack', 'sales', 'orders', 'build', 'usage', 'tvmode', 'all', 'asap', 'hold', 'where', 'pm', 'cal', 'train', 'area', 'inout'])
+      : ['xpq', 'icount', 'work', 'ship', 'dock', 'drive', 'prio', 'stuck', 'usage', 'board', 'sales', 'orders', 'sil', 'build', 'cncreq', 'bins', 'shelf', 'pack', 'tvmode', 'sign', 'ops', 'xl', 'chg', 'pm', 'cal', 'alerts', 'phone', 'all', 'asap', 'hold', 'rl', 'fin', 'issue', 'final', 'lib', 'imp', 'where', 'manage', 'train', 'area', 'inout'];
     const WIN = [['06:40', '07:15'], ['09:30', '09:55'], ['12:15', '12:40'], ['14:45', '15:10']], nd = new Date(), hm0 = nd.toTimeString().slice(0, 5), inW = [0, 6].indexOf(nd.getDay()) < 0 && WIN.some((w) => hm0 >= w[0] && hm0 < w[1]);
     let wb = ''; if (inW) { whoNowLoad(); if (WN && WN.people) { const P = WN.people, on = P.filter((p) => (p.running || []).length), inn = P.filter((p) => p.since && !(p.running || []).length), out = P.filter((p) => !p.since && p.used14);
       wb = '<div class="banner ' + (out.length ? 'warn' : 'ok') + '"><div><b>👀 Back on it since ' + esc(new Date(String(WN.restart).replace(' ', 'T')).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })) + ':</b> 🟢 ' + on.length + ' on a job · 🟡 ' + inn.length + ' signed in' + (out.length ? ' · <b>🔴 Not yet: ' + out.map((p) => esc(p.name)).join(', ') + '</b>' : ' · everyone is in') + '</div><button class="btn sm" data-nav="usage">See all</button></div>'; } }
@@ -4973,6 +5037,11 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
           '<label>Why are you changing it?<input id="we-why" placeholder="Example: was 6\" PL, should be 6.5\" PL"></label>' + foot('Save changes'); break; }
       case 'noBox': { const j = store.jobs[m.job], o = j.ops[m.i];
         h = '<h2>🚫 Not boxing · Traveler # ' + esc(j.so) + '</h2><p>All <b>' + esc(o.qtyIn) + '</b> pcs stay bagged and go to finished stock unboxed. The packaging step is marked <b>bypassed — not boxed</b> with your name.</p><div class="tiles">' + ['For airsep assemblies', 'Stock — no order to ship yet', 'Customer wants them unboxed'].map((r) => '<button class="btn ' + (m.reason === r ? 'sel' : '') + '" data-set="reason" data-v="' + esc(r) + '"><span>' + r + '</span></button>').join('') + '</div>' + inp('reason', 'Or say why', m) + foot('🚫 Not boxing', 'warn'); break; }
+      case 'icnt': { const it = ccItem(m.pn) || { pn: m.pn, d: '', u: 'EA' }, roll = WTC.isRoll(it);
+        h = '<h2>🔢 Count ' + esc(it.pn) + '</h2><p>' + esc(it.d) + '</p><p class="muted">Count everything: shelf, racks, floor and WIP. ' + (roll ? 'Full rolls first, then the part roll as a fraction.' : 'Count in ' + esc(it.u) + '.') + '</p>' +
+          (roll ? '<div class="grid2">' + inp('full', 'Full rolls', m, 'type="number" inputmode="numeric" min="0" step="1"') + inp('part', 'Part roll (0 to 0.9)', m, 'type="number" inputmode="decimal" min="0" max="0.99" step="0.05"') + '</div><div class="row" style="gap:6px">' + [['0', 'None'], ['0.25', '¼'], ['0.5', '½'], ['0.75', '¾']].map((x) => '<button class="btn sm ' + (String(m.part) === x[0] ? 'sel' : '') + '" data-set="part" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>'
+            : inp('full', 'How many (' + esc(it.u) + ')', m, 'type="number" inputmode="decimal" min="0"')) +
+          inp('loc', 'Where (bin, rack or area)', m, 'autocomplete="off"') + inp('note', 'Note (optional)', m, 'autocomplete="off"') + foot('Save count'); break; }
       case 'bin': { const cur = binOf(m.pn), locs = Array.from(new Set(Object.values(store.bins || {}).reduce((a, b) => a.concat([b.loc, b.alt]), []).filter(Boolean))).sort();
         h = '<h2>📍 Bin for ' + esc(m.pn || 'a part') + '</h2>' + (m.d ? '<p>' + esc(m.d) + '</p>' : '') + (cur ? '<p class="muted">Now: <b>' + esc(binTxt(cur)) + '</b> (' + esc(nm(cur.by)) + ', ' + esc(fTime(cur.at)) + ')</p>' : '<p class="muted">Pick ONE home for this part. Everything that comes in goes there.</p>') +
           (m.newPn ? inp('pn', 'Part number', m, 'autocomplete="off"') : '') + inp('loc', 'Bin / rack location (example: R3-B, A6)', m, 'autocomplete="off" list="bn-locs"') + '<datalist id="bn-locs">' + locs.map((l) => '<option value="' + esc(l) + '">').join('') + '</datalist>' +
@@ -5193,6 +5262,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   function submit() {
     const m = ui.modal; let ok = false, p;
     switch (m.type) {
+      case 'icnt': { if (!ui.user) return toast('Sign in first.', 'bad'); const y = ccSave(m); if (!y) return; closeModal(); toast('🔢 Saved: ' + y.pn + ' = ' + y.q + (y.roll ? ' rolls' : '') + ' · ' + fDue(y.day)); render(); return; }
       case 'bin': { if (m.newPn) m.pn = String(($('#m-pn') || {}).value || m.pn || '').trim(); const y = saveBin(m); if (!y) return; closeModal(); toast('📍 ' + y.pn + ' → ' + y.loc); if (m.print === 'Print label now') printBinLabel(y, { copies: m.copies, size: m.size }); render(); return; }
       case 'finpin': { if ((m.pin || '').length !== 4 || m.busy) return; m.busy = true;
         rpc('pin_login', { p_id: m.who, p_pin: m.pin }).then((r) => { m.busy = false; if (ui.modal !== m) return; if (!r || !r.ok) { m.pin = ''; renderModal(); return toast(pinWhy(r || {}), 'bad'); }
@@ -5545,7 +5615,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     window.__wtStarted = true;
     // Keep the step rail where it is when the screen redraws (Ed, Dec 7: it kept jumping back to step 1)
     const rail0 = main.querySelector('.oprail'), railJob = rail0 && rail0.dataset.job, railX = rail0 ? rail0.scrollLeft : 0;
-    main.innerHTML = '<div class="wrap">' + (store.mode === 'local' && store.loaded ? '<div class="banner warn"><div><b>This device only.</b> The shared shop record is not available in this view, so jobs entered here are not seen by other tablets.</div></div>' : '') + (ui.view === 'home' ? renderHome() : ui.view === 'floor' ? renderFloor() : ui.view === 'job' ? renderJob() : ui.view === 'manage' ? renderManage() : ui.view === 'improve' ? renderImprove() : ui.view === 'finance' ? renderFinance() : ui.view === 'prio' ? renderPrio() : ui.view === 'board' ? renderBoard() : ui.view === 'xl' ? renderXl() : ui.view === 'chg' ? renderChg() : ui.view === 'xpq' ? renderXpq() : ui.view === 'pack' ? renderPack() : ui.view === 'usage' ? renderUsage() : ui.view === 'orders' ? renderOrders() : ui.view === 'sales' ? renderSales() : ui.view === 'stuck' ? renderStuck() : ui.view === 'printstation' ? renderPrintStation() : ui.view === 'bins' ? renderBins() : ui.view === 'shelf' ? renderShelf() : ui.view === 'cncreq' ? renderCncReq() : ui.view === 'sil' ? renderSil() : ui.view === 'dock' ? renderDock() : ui.view === 'drive' ? renderDrive() : ui.view === 'ship' ? renderShip() : ui.view === 'todo' ? renderTodo() : (ui.view === 'pm' || ui.view === 'cal') ? renderPM() : ui.view === 'ops' ? renderOps() : ui.view === 'mine' ? renderMine() : ui.view === 'train' ? renderTrain() : ui.view === 'library' ? renderLibrary() : ui.view === 'list' ? renderList() : renderStation()) + '</div>';
+    main.innerHTML = '<div class="wrap">' + (store.mode === 'local' && store.loaded ? '<div class="banner warn"><div><b>This device only.</b> The shared shop record is not available in this view, so jobs entered here are not seen by other tablets.</div></div>' : '') + (ui.view === 'home' ? renderHome() : ui.view === 'floor' ? renderFloor() : ui.view === 'job' ? renderJob() : ui.view === 'manage' ? renderManage() : ui.view === 'improve' ? renderImprove() : ui.view === 'finance' ? renderFinance() : ui.view === 'prio' ? renderPrio() : ui.view === 'board' ? renderBoard() : ui.view === 'xl' ? renderXl() : ui.view === 'chg' ? renderChg() : ui.view === 'xpq' ? renderXpq() : ui.view === 'pack' ? renderPack() : ui.view === 'usage' ? renderUsage() : ui.view === 'orders' ? renderOrders() : ui.view === 'sales' ? renderSales() : ui.view === 'stuck' ? renderStuck() : ui.view === 'printstation' ? renderPrintStation() : ui.view === 'icount' ? renderCount() : ui.view === 'bins' ? renderBins() : ui.view === 'shelf' ? renderShelf() : ui.view === 'cncreq' ? renderCncReq() : ui.view === 'sil' ? renderSil() : ui.view === 'dock' ? renderDock() : ui.view === 'drive' ? renderDrive() : ui.view === 'ship' ? renderShip() : ui.view === 'todo' ? renderTodo() : (ui.view === 'pm' || ui.view === 'cal') ? renderPM() : ui.view === 'ops' ? renderOps() : ui.view === 'mine' ? renderMine() : ui.view === 'train' ? renderTrain() : ui.view === 'library' ? renderLibrary() : ui.view === 'list' ? renderList() : renderStation()) + '</div>';
     if (ui.keep) Object.keys(ui.keep).forEach((id) => { const e = document.getElementById(id); if (!e) return; if (e.type === 'checkbox') e.checked = !!ui.keep[id]; else if (e.type !== 'file') e.value = ui.keep[id]; });
     if (actId) { const e = document.getElementById(actId); if (e && e !== document.activeElement) { try { e.focus({ preventScroll: true }); if (caret && e.setSelectionRange) e.setSelectionRange(caret[0], caret[1]); } catch (er) { /* number inputs */ } } }
     $('#b-home').textContent = '⌂ Main menu'; $('#b-list').textContent = '☰ Travelers'; $('#q').setAttribute('placeholder', 'Search or scan'); $('#b-lang').textContent = LANG === 'es' ? 'English' : 'Español';
@@ -6073,6 +6143,8 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
       if (d.a === 'shelfSet') { const m = ui.modal; if (!m || m.type !== 'shelf') return; const pnv = m.newPn ? String(($('#m-pn') || {}).value || m.pn || '').trim().toUpperCase() : m.pn; if (!pnv) return toast('Type the part number.', 'bad');
         const y = saveShelf(pnv, m.d, d.v, m.why || (m.newPn ? 'Shelf count' : '')); closeModal(); render(); if (y) { try { cncStockFromShelf(y); } catch (e) {} } return toast(pnv + ': ' + shelfTxt(y) + ' on the shelf — thanks'); }
       if (d.a === 'shEdit') { if (!ui.user) return openModal({ type: 'login', who: null, pin: '' }); const x = shelfOf(d.pn) || {}; return openModal({ type: 'shelf', pn: d.pn, d: x.d || '', why: 'Shelf count' }); }
+      if (d.a === 'ccFind') { ui.ccq = String(($('#cc-q') || {}).value || '').trim(); return render(); }
+      if (d.a === 'ccGo') { if (!ui.user) return openModal({ type: 'login', who: null, pin: '' }); const b = binOf(d.pn); return openModal({ type: 'icnt', pn: d.pn, full: '', part: '', loc: b ? b.loc : '', note: '' }); }
       if (d.a === 'bnFind') { ui.bnq = String(($('#bn-q') || {}).value || '').trim(); return render(); }
       if (d.a === 'bnEdit') { if (!ui.user) return openModal({ type: 'login', who: null, pin: '' }); const b = binOf(d.pn) || {}, pn = String(d.pn || '').toUpperCase(); return openModal({ type: 'bin', pn, d: d.d || b.d || '', loc: b.loc || '', alt: b.alt || '', fam: b.fam || famGuess(pn, d.d || b.d), print: b.loc ? 'No label' : 'Print label now', copies: '1', size: ls.get('wt-binlbl') || '4x6', newPn: !pn }); }
       if (d.a === 'bnLabel') { const b = binOf(d.pn); if (!b) return toast('Set the bin first.', 'bad'); return printBinLabel(b, { copies: 1 }); }
