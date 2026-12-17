@@ -1659,7 +1659,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-16 15:40';
+  const APP_BUILD = '2026-12-17 08:55';
   window.WT_BUILD = APP_BUILD; window.WT_UI = ui;
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
@@ -1912,6 +1912,8 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   }
   function run(jobId, action, p, u) {
     const j = store.jobs[jobId];
+    // 🔢 Count first (Ben, Dec 17): starting work is held until today's counts are done — counted once a day, so there is a dated record. One "skip for now" a day, saved with the person's name.
+    if (CC_GATE[action] && !u && ui.user && ccGateOn()) { ui.ccPending = { job: jobId, action, p }; openModal({ type: 'ccGate', job: jobId }); return false; }
     try { const ctx = { u: u || ui.user, at: Date.now(), cfg: store.cfg }; save(W.act(j, action, p, ctx), [[action, p, ctx]]);
       { const jj = store.jobs[jobId] || j, oo = jj && p && jj.ops[p.i]; if (ALERT[action] && !(action === 'finish' && oo && oo.st !== 'fin_wait')) sendAlert(jj, p && p.i, action, ALERT[action], p && (p.reason || p.note) ? String(p.reason || p.note).slice(0, 120) : ''); }
       if (AUTO_PZ[action]) autoPause(u || ui.user, jobId, p && p.i);
@@ -2028,6 +2030,9 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   }
   const ccMine = (id) => { const P = ccPlan(); return P && id ? (P.by[id] || []) : []; };
   const ccOpen = (id) => ccMine(id).filter((it) => !ccToday(WTC.key(it.pn)));
+  const CC_GATE = { startSetup: 1, startFirst: 1, startBatch: 1, startStep: 1 };
+  const ccSkipKey = () => 'skip-' + (ui.user ? ui.user.id : '') + '-' + ymd(Date.now());
+  const ccGateOn = () => { try { return !!ui.user && ccOpen(ui.user.id).length > 0 && !(store.icount || {})[ccSkipKey()] && ls.get('wt-ccskip') !== ccSkipKey(); } catch (e) { return false; } };
   function ccBanner() { if (!ui.user) return ''; const L = ccOpen(ui.user.id); if (!L.length) return '';
     return '<div class="banner warn ccban"><div><b>🔢 ' + esc(ui.user.name.replace(/\.$/, '')) + ', you have ' + L.length + ' part' + (L.length > 1 ? 's' : '') + ' to count today.</b> A few minutes: ' + L.map((it) => '<span class="mono">' + esc(it.pn) + '</span>').join(', ') + '</div><button class="btn primary" data-nav="icount">Count now</button></div>'; }
   function ccCard(it, mine) { const k = WTC.key(it.pn), t = ccToday(k), last = ccLast(k), b = typeof binOf === 'function' ? binOf(it.pn) : null, sup = canPlan();
@@ -5037,6 +5042,10 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
           '<label>Why are you changing it?<input id="we-why" placeholder="Example: was 6\" PL, should be 6.5\" PL"></label>' + foot('Save changes'); break; }
       case 'noBox': { const j = store.jobs[m.job], o = j.ops[m.i];
         h = '<h2>🚫 Not boxing · Traveler # ' + esc(j.so) + '</h2><p>All <b>' + esc(o.qtyIn) + '</b> pcs stay bagged and go to finished stock unboxed. The packaging step is marked <b>bypassed — not boxed</b> with your name.</p><div class="tiles">' + ['For airsep assemblies', 'Stock — no order to ship yet', 'Customer wants them unboxed'].map((r) => '<button class="btn ' + (m.reason === r ? 'sel' : '') + '" data-set="reason" data-v="' + esc(r) + '"><span>' + r + '</span></button>').join('') + '</div>' + inp('reason', 'Or say why', m) + foot('🚫 Not boxing', 'warn'); break; }
+      case 'ccGate': { const L = ui.user ? ccOpen(ui.user.id) : [];
+        h = '<h2>🔢 Count first, then start</h2><p>' + esc(ui.user ? ui.user.name.split(' ')[0] : '') + ', you have <b>' + L.length + ' part' + (L.length === 1 ? '' : 's') + '</b> to count today. Each one is counted once a day — it takes a few minutes and gives us a dated record. Your job starts as soon as the last one is saved.</p>' +
+          '<div class="tiles">' + L.map((it) => '<button class="btn go" style="min-height:64px" data-a="ccGo" data-pn="' + esc(it.pn) + '"><span><b class="mono">' + esc(it.pn) + '</b><br><span class="small">' + esc(String(it.d || '').slice(0, 40)) + '</span></span></button>').join('') + '</div>' +
+          '<div class="row" style="justify-content:space-between;margin-top:12px"><button class="btn sm" data-a="ccSkip">Skip for now (once a day — your supervisor sees it)</button><button class="btn" data-close>Cancel</button></div>'; break; }
       case 'icnt': { const it = ccItem(m.pn) || { pn: m.pn, d: '', u: 'EA' }, roll = WTC.isRoll(it);
         h = '<h2>🔢 Count ' + esc(it.pn) + '</h2><p>' + esc(it.d) + '</p><p class="muted">Count everything: shelf, racks, floor and WIP. ' + (roll ? 'Full rolls first, then the part roll as a fraction.' : 'Count in ' + esc(it.u) + '.') + '</p>' +
           (roll ? '<div class="grid2">' + inp('full', 'Full rolls', m, 'type="number" inputmode="numeric" min="0" step="1"') + inp('part', 'Part roll (0 to 0.9)', m, 'type="number" inputmode="decimal" min="0" max="0.99" step="0.05"') + '</div><div class="row" style="gap:6px">' + [['0', 'None'], ['0.25', '¼'], ['0.5', '½'], ['0.75', '¾']].map((x) => '<button class="btn sm ' + (String(m.part) === x[0] ? 'sel' : '') + '" data-set="part" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>'
@@ -5262,7 +5271,9 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   function submit() {
     const m = ui.modal; let ok = false, p;
     switch (m.type) {
-      case 'icnt': { if (!ui.user) return toast('Sign in first.', 'bad'); const y = ccSave(m); if (!y) return; closeModal(); toast('🔢 Saved: ' + y.pn + ' = ' + y.q + (y.roll ? ' rolls' : '') + ' · ' + fDue(y.day)); render(); return; }
+      case 'icnt': { if (!ui.user) return toast('Sign in first.', 'bad'); const y = ccSave(m); if (!y) return; closeModal(); toast('🔢 Saved: ' + y.pn + ' = ' + y.q + (y.roll ? ' rolls' : '') + ' · ' + fDue(y.day));
+        { const P = ui.ccPending; if (P) { if (ccOpen(ui.user.id).length) openModal({ type: 'ccGate', job: P.job }); else { ui.ccPending = null; if (run(P.job, P.action, P.p)) toast('✓ All counted — job started'); } } }
+        render(); return; }
       case 'bin': { if (m.newPn) m.pn = String(($('#m-pn') || {}).value || m.pn || '').trim(); const y = saveBin(m); if (!y) return; closeModal(); toast('📍 ' + y.pn + ' → ' + y.loc); if (m.print === 'Print label now') printBinLabel(y, { copies: m.copies, size: m.size }); render(); return; }
       case 'finpin': { if ((m.pin || '').length !== 4 || m.busy) return; m.busy = true;
         rpc('pin_login', { p_id: m.who, p_pin: m.pin }).then((r) => { m.busy = false; if (ui.modal !== m) return; if (!r || !r.ok) { m.pin = ''; renderModal(); return toast(pinWhy(r || {}), 'bad'); }
@@ -6144,6 +6155,9 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
         const y = saveShelf(pnv, m.d, d.v, m.why || (m.newPn ? 'Shelf count' : '')); closeModal(); render(); if (y) { try { cncStockFromShelf(y); } catch (e) {} } return toast(pnv + ': ' + shelfTxt(y) + ' on the shelf — thanks'); }
       if (d.a === 'shEdit') { if (!ui.user) return openModal({ type: 'login', who: null, pin: '' }); const x = shelfOf(d.pn) || {}; return openModal({ type: 'shelf', pn: d.pn, d: x.d || '', why: 'Shelf count' }); }
       if (d.a === 'ccFind') { ui.ccq = String(($('#cc-q') || {}).value || '').trim(); return render(); }
+      if (d.a === 'ccSkip') { if (!ui.user) return; const k = ccSkipKey(), y = { id: k, k: '_skip', void: true, skip: true, by: ui.user.id, at: Date.now(), day: ymd(Date.now()), left: ccOpen(ui.user.id).map((it) => it.pn), job: (ui.ccPending || {}).job || '' };
+        (store.icount = store.icount || {})[k] = y; ls.set('wt-ccskip', k); if (store.mode === 'shared') store.db.doc('icount/' + k).set(y).catch(() => {});
+        const P = ui.ccPending; ui.ccPending = null; closeModal(); if (P) run(P.job, P.action, P.p); toast('Skipped today’s count — please count before you go home.'); return render(); }
       if (d.a === 'ccGo') { if (!ui.user) return openModal({ type: 'login', who: null, pin: '' }); const b = binOf(d.pn); return openModal({ type: 'icnt', pn: d.pn, full: '', part: '', loc: b ? b.loc : '', note: '' }); }
       if (d.a === 'bnFind') { ui.bnq = String(($('#bn-q') || {}).value || '').trim(); return render(); }
       if (d.a === 'bnEdit') { if (!ui.user) return openModal({ type: 'login', who: null, pin: '' }); const b = binOf(d.pn) || {}, pn = String(d.pn || '').toUpperCase(); return openModal({ type: 'bin', pn, d: d.d || b.d || '', loc: b.loc || '', alt: b.alt || '', fam: b.fam || famGuess(pn, d.d || b.d), print: b.loc ? 'No label' : 'Print label now', copies: '1', size: ls.get('wt-binlbl') || '4x6', newPn: !pn }); }
