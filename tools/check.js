@@ -5,7 +5,7 @@ const root = path.join(__dirname, '..'); const fake = fs.readFileSync(path.join(
 const srv = http.createServer((q, r) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0]).replace(/^\/+/, '') || 'index.html'); fs.readFile(fs.existsSync(f) && fs.statSync(f).isFile() ? f : path.join(root, 'index.html'), (e, d) => { r.writeHead(200, { 'content-type': /\.js$/.test(f) ? 'application/javascript' : /\.json$/.test(f) ? 'application/json' : 'text/html' }); r.end(d); }); }).listen(0);
 const URL = 'http://localhost:' + srv.address().port + '/index.html';
 let bad = 0; const fail = (m) => { bad++; console.log('FAIL', m); };
-(async () => { const b = await chromium.launch();
+(async () => { const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
   for (const mode of ['online', 'offline']) for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     const c = await b.newContext({ viewport: vp }); const p = await c.newPage(); const errs = [];
     p.on('pageerror', (e) => { errs.push(e.message.slice(0, 160)); if (process.env.STACK) console.log(e.stack.split('\n').slice(0,5).join(' // ')); });

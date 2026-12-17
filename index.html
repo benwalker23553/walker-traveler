@@ -823,6 +823,7 @@ window.WT_ESP = [
 
 </script>
 <script src="queue.js"></script>
+<script src="repeat.js"></script>
 <script src="count_items.js"></script>
 <script src="countplan.js"></script>
 <script src="supa.js"></script>
@@ -1659,7 +1660,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-17 09:20';
+  const APP_BUILD = '2026-12-17 09:25';
   window.WT_BUILD = APP_BUILD; window.WT_UI = ui;
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
@@ -4046,7 +4047,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   function stackDesignFor(rt) { const D = store.stackDesigns || []; if (!D.length || !rt) return null; const p = stackPn(rt.pn); if (!p) return null; const L = stackLen(rt.name || '') || p.len; if (!L) return null;
     return D.find((x) => x.pn === p.pn && Math.abs(x.L - L) < 0.01) || null; }
   function applyStackDesign(rt) {
-    if (!rt || !rt.stack || (rt.stackDw && !rt.design)) return; const d = stackDesignFor(rt); if (!d || rt.design === d.id) return;
+    if (!rt || !rt.stack || rt.from || (rt.stackDw && !rt.design)) return; const d = stackDesignFor(rt); if (!d || rt.design === d.id) return;
     rt.design = d.id; rt.stackDw = d.stackDw; rt.dwgRev = 'X1 (DRAFT)'; rt.stackSrc = d.src; rt.travRev = 'X1';
     rt.ops.forEach((o, k) => { if (d.ops[k]) o.text = d.ops[k]; }); }
   // CNC department work orders (Form 9-31, e.g. #1294 1005407 Rest. Indicator Nipple): most have no master traveler, so build the steps from the log row and the print (Dec 8)
@@ -4054,6 +4055,13 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     const rid = 'CWO:' + r.t; let rt = W.routing(rid); if (rt) return rt;
     const pn = String(r.pn || '').trim(), d = String(r.d || '').trim(), q = Number(r.q) || 0, P = pn.toUpperCase();
     const mat = ((store.cncMat || []).find((x) => String(x.used || '').toUpperCase().split(/[\s/,]+/).indexOf(P) >= 0) || {}).mat || '';
+    // Part run before on the app (Ben, Dec 17): the work order is written from the last run's steps, material and drawing photos — nobody retypes it
+    const lr = window.WTR && pn ? WTR.lastRun(pn, W.ROUTINGS, jobs()) : null;
+    if (lr) { const F = WTR.formFrom(lr, pn);
+      rt = { id: rid, wo: true, cncwo: true, master: false, floor: 'cnc', pn, wpn: pn, name: d || F.name || 'CNC work order', kind: 'CNC WORK ORDER', form: 'CNC work order · steps from WO ' + lr.no + ' (last run)', fa: false, travRev: 'WO', travDate: new Date().toLocaleDateString('en-US'), dwgRev: F.dwgRev || '—', customer: String(r.n || 'N/A'), material: F.mat || mat, risk: '', moveTo: 'stage',
+        file: '', extra: [], dw: '', docs: [], from: lr.rt.id, carry: F.photos, by: ui.user ? ui.user.id : '', at: Date.now(),
+        ops: F.steps.map((x, k) => Object.assign({ n: String((k + 1) * 10).padStart(3, '0'), station: x.st, mach: [W.station(x.st).name], text: x.text }, x.setup ? { setup: true } : {})) };
+      W.ROUTINGS.push(rt); return rt; }
     const T = (t) => ({ station: 'cnc', mach: ['CNC'], text: t });
     const steps = [
       Object.assign(T('SETUP: PULL THE PRINT FOR ' + P + ' AND THE RAW STOCK' + (mat ? ' (' + mat.toUpperCase() + ')' : '') + '. SET UP THE LATHE / MILL (TOOLS, PROGRAM, JAWS). NO PARTS ARE RUN ON THIS STEP — THE FIRST ARTICLE IS ON THE RUN STEP.'), { setup: true }),
@@ -4069,6 +4077,14 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   function stackRouting(r) {
     const rid = 'STK:' + r.t; let rt = W.routing(rid); if (rt) return rt;
     const ref = routingsFor(r.pn).find((x) => x.master) || null, size = String(r.d || '').trim();
+    // Stack run before at this same length (Joseph's own steps, Ben Dec 17) beats the standard stack template
+    const sl = stackLen(size), same = (x) => { const L = stackLen(x.name || ''); return sl && L ? Math.abs(L - sl) < 0.01 : String(x.name || '').toUpperCase().replace(/\s+/g, '') === size.toUpperCase().replace(/\s+/g, ''); };
+    const lr = window.WTR && r.pn ? WTR.lastRun(r.pn, W.ROUTINGS, jobs(), same) : null;
+    if (lr) { const F = WTR.formFrom(lr, r.pn);
+      rt = { id: rid, wo: true, stack: true, master: false, floor: 'cnc', pn: String(r.pn || '').trim(), wpn: String(r.pn || '').trim(), name: size || F.name, kind: 'MACHINED STACK', form: 'Machined stack · steps from WO ' + lr.no + ' (last run, same length)', fa: false, travRev: 'STACK', travDate: new Date().toLocaleDateString('en-US'), dwgRev: F.dwgRev || '—', customer: 'N/A', material: F.mat, risk: '', moveTo: 'stage',
+        file: '', extra: [], dw: ref ? ref.dw || '' : '', docs: [], refFilter: ref ? ref.file || ref.id : '', from: lr.rt.id, carry: F.photos, by: ui.user ? ui.user.id : '', at: Date.now(),
+        ops: F.steps.map((x, k) => Object.assign({ n: String((k + 1) * 10).padStart(3, '0'), station: x.st, mach: [W.station(x.st).name], text: x.text }, x.setup ? { setup: true } : {})) };
+      W.ROUTINGS.push(rt); return rt; }
     const mat = ((store.cncMat || []).find((x) => /stack/i.test(String(x.used || '')) && String(x.used || '').toUpperCase().split(/[\s/,]+/).some((w) => w.length > 3 && size.toUpperCase().indexOf(w) >= 0)) || {}).mat || '';
     const T = (t) => ({ station: 'cnc', mach: ['CNC'], text: t });
     const steps = [
@@ -4367,7 +4383,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   }
   function setupBlocks(r, o) {
     let h = '';
-    ((r.setupBlocks && r.setupBlocks[o.n]) || []).concat(o.setup || []).forEach((b) => {
+    ((r.setupBlocks && r.setupBlocks[o.n]) || []).concat(Array.isArray(o.setup) ? o.setup : []).filter((b) => b && Array.isArray(b.table)).forEach((b) => {
       h += '<div><h3>' + esc(b.title) + '</h3><p class="small muted">' + esc(b.src) + '</p><div class="tbl-wrap"><table>' + b.table.map((x) => '<tr><td>' + esc(x[0]) + '</td><td class="mono">' + esc(x[1]) + '</td></tr>').join('') + '</table></div></div>';
     });
     if (o.checks) h += '<div><h3>Before pouring</h3><ul class="clean">' + o.checks.map((c) => '<li>' + esc(c) + '</li>').join('') + '</ul></div>';
@@ -4768,6 +4784,43 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     return hits.map((r) => '<button class="btn sm ' + (ui.relRid === r.id ? 'sel' : '') + '" data-rel="' + esc(r.id) + '"><span class="mono">' + esc(r.pn) + '</span><small>' + esc(String(r.name).slice(0, 44)) + ' · ' + esc(r.kind || (r.id.indexOf('PK-') === 0 ? 'FINAL ASSEMBLY' : 'TRV')) + ' · rev ' + esc(r.travRev) + '</small></button>').join('');
   }
 
+  /* ---------- repeat work orders (Ben, Dec 17): after one run the paperwork is automatic ---------- */
+  function woBlank() { ui.keep = {}; ui.wo = { pn: '', name: '', qty: '', due: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), cust: '', floor: 'metal', so: '', mat: '', steps: [{ st: 'metal', text: '' }, { st: 'metal', text: '' }, { st: 'qc', text: 'Inspect and count' }] }; }
+  // Fill the work order from the last time this part was run. Returns true when steps were on file.
+  function woFill(st, pn, d, rid) {
+    // a stack chip like "Toyota 2.5 / 6.5 PL" picks the last run of that same length
+    const sl = !rid && d ? stackLen(d) : null, same = sl ? (x) => { const L = stackLen(x.name || ''); return !!L && Math.abs(L - sl) < 0.01; } : null;
+    const l0 = window.WTR && same ? WTR.lastRun(pn, W.ROUTINGS, jobs(), same) : null, lr = window.WTR ? WTR.lastRun(pn, W.ROUTINGS, jobs(), null, rid || (l0 && l0.rt.id)) : null;
+    if (!lr) { const cnc = (store.logs.cnc || []).some((r) => WTR.keysOf(r.pn).indexOf(WTR.key(pn)) >= 0);
+      Object.assign(st, { pn, name: st.name || d || '', from: '', photos: [] }); if (cnc) { st.floor = 'cnc'; if (!st.steps.some((x) => String(x.text).trim() && x.text !== 'Inspect and count')) st.steps = [{ st: 'cnc', text: '' }, { st: 'cnc', text: '' }, { st: 'wash', text: 'Wash parts in ultrasonic cleaner and return to CNC for labeling' }, { st: 'cnc', text: 'Label parts with part number and quantity and put away in CNC inventory' }]; }
+      st.so = st.so || nextNo(st.floor); st.dmsg = 'First time on the app for ' + pn + ' — write the steps once. Next time this part fills itself in.'; return false; }
+    const F = WTR.formFrom(lr, pn);
+    Object.assign(st, { pn: F.pn, name: F.name || d || st.name, floor: F.floor, mat: F.mat, cust: st.cust || F.cust, dwgRev: F.dwgRev, steps: F.steps.map((x) => ({ st: x.st, text: x.text })), from: F.from, fromNo: F.fromNo, fromAt: F.fromAt, fromBy: F.fromBy, photos: F.photos, runs: F.runs, other: F.other, lines: [] });
+    st.so = nextNo(st.floor) || st.so; return true;
+  }
+  function woFilledBanner(st) {
+    const pr = pkDrawing(st.pn), n = st.photos ? st.photos.length : 0;
+    return '<div class="banner ok"><div><b>✓ Filled in from the last run — WO ' + esc(st.fromNo) + '</b>' + (st.fromAt ? ' (' + esc(fDay(st.fromAt)) + (st.fromBy ? ', ' + esc(nm(st.fromBy)) : '') + ')' : '') + (st.runs > 1 ? ' · on file from ' + st.runs + ' runs' : '') +
+      '<br>Steps, material and description are copied. <b>Type the quantity and due date</b>, check the steps, then tap Issue. Any change you make becomes the version for next time.' +
+      '<br><span class="small">Drawing: ' + (pr ? '📄 released print ' + esc(pr.kind === 'pdm' ? (pr.rec.rev ? 'rev ' + pr.rec.rev : 'on file') : 'on file') + ' shows on the traveler' : '<b>no released print on file</b>') + (n ? ' · 📷 ' + n + ' drawing photo' + (n > 1 ? 's' : '') + ' from the last run will be attached' : '') + '</span></div>' +
+      '<button class="btn sm" data-a="woFresh">Start blank instead</button></div>' +
+      ((st.other || []).length ? '<p class="small">Other versions of ' + esc(st.pn) + ' run before: ' + st.other.slice(0, 8).map((o) => '<button class="btn sm" data-a="woFrom" data-rid="' + esc(o.rid) + '">WO ' + esc(o.no) + ' · ' + esc(String(o.name || '').slice(0, 40)) + '</button>').join(' ') + '</p>' : '') +
+      (n ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin:6px 0">' + st.photos.map((p) => '<img src="' + esc(p) + '" style="height:90px;border:1px solid var(--line);background:#fff">').join('') + '</div>' : '');
+  }
+  // One-tap list of parts CNC has made before
+  function woAgainPanel(st) {
+    if (!window.WTR) return ''; const L = WTR.repeatList(store.logs.cnc || [], W.ROUTINGS, jobs(), store.prints || {}); if (!L.length) return '';
+    const on = L.filter((x) => x.steps), off = L.filter((x) => !x.steps && x.n > 1), show = ui.woAll ? L.filter((x) => !x.steps) : off;
+    const b = (x) => '<button class="btn sm' + (x.steps ? ' go' : '') + '" data-a="woAgain" data-pn="' + esc(x.pn) + '" data-d="' + esc(x.d) + '" title="' + esc(x.d) + '"><span class="mono">' + esc(x.pn) + '</span><small>' + esc(String(x.d).slice(0, 34)) + ' · ' + x.n + '× · last WO ' + esc(x.last) + (x.print ? ' · 📄' : '') + (x.photo ? ' · 📷' : '') + '</small></button>';
+    return '<div class="panel" style="background:var(--panel2)"><h3>🔁 Run a CNC part again</h3><p class="small muted">Tap a part and the work order fills itself in from the last run (steps, material, drawing). You type the quantity and due date. Or type a part number below — if it was run before, it fills in the same way.</p>' +
+      (on.length ? '<div class="row" style="gap:6px;flex-wrap:wrap">' + on.slice(0, 40).map(b).join('') + '</div>' : '<p class="small muted">No CNC part has its steps on the app yet. The first work order you write for a part becomes its steps for next time.</p>') +
+      (show.length ? '<p class="small muted" style="margin-top:8px">' + (ui.woAll ? 'Every other part run on the paper CNC log' : 'Run more than once on the paper CNC log') + ' — steps not on the app yet. Tap to start it; write the steps once.</p><div class="row" style="gap:6px;flex-wrap:wrap">' + show.slice(0, 60).map(b).join('') + '</div>' : '') +
+      '<div class="row" style="margin-top:6px"><button class="btn sm" data-a="woAgainAll">' + (ui.woAll ? 'Show fewer' : 'Show every CNC part') + '</button></div></div>';
+  }
+  // Drawing photos from the last run go onto the new traveler (no re-upload: the same stored photo)
+  function carryPhotos(j, rt) { const P = (rt && rt.carry) || []; if (!P.length || !j) return; const have = (j.notes || []).map((n) => n.photo);
+    P.forEach((p) => { if (have.indexOf(p) < 0) run(j.id, 'jobNote', { text: 'Drawing / part photo from the last run' + (rt.fromNo ? ' (WO ' + rt.fromNo + ')' : rt.from ? ' (' + String(rt.from).replace(/^[A-Z]+[:-]/, 'WO ') + ')' : ''), photo: p }); }); }
+
   /* ---------- work order from a PDM drawing: find the released print, read its title block, fill the form ---------- */
   function woDrawingPanel(st) {
     const d = st.dw;
@@ -4940,8 +4993,8 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     if (ui.mtab === 'release' || ui.mtab === 'wo') {
       const can = ui.user && W.canDispose(ui.user), st = ui.wo;
       h += '<div class="panel"><h2>New build, prototype or one-off — no traveler yet?</h2><p class="small muted">Write a quick work order right here: part, quantity and the steps in order, each sent to its department. It runs on the tablets like any traveler (sign-offs, bad parts, holds, time, prints). It also lands in the Traveler library so drafting can turn it into a real traveler later.</p>' +
-        (!st ? '<button class="btn" data-a="woStart" style="align-self:flex-start">+ Start a work order</button>' :
-        woDrawingPanel(st) +
+        (!st ? '<button class="btn" data-a="woStart" style="align-self:flex-start">+ Start a work order</button>' + woAgainPanel(null) :
+        (st.from ? woFilledBanner(st) : woAgainPanel(st) + woDrawingPanel(st)) +
         '<div class="grid2"><label>Part number (or prototype name)<input id="wo-pn" class="field" autocomplete="off" value="' + esc(st.pn) + '"></label><label>Description<input id="wo-name" class="field" autocomplete="off" value="' + esc(st.name) + '"></label>' +
         '<label>Quantity<input id="wo-qty" class="field" type="number" inputmode="numeric" min="1" value="' + esc(st.qty) + '"></label><label>Due date<input id="wo-due" class="field" type="date" value="' + esc(st.due) + '"></label>' +
         '<div style="grid-column:1/-1;border:1px dashed var(--line);border-radius:10px;padding:8px 10px"><b>Other parts run on this same work order</b> <span class="small muted">(same steps — e.g. two stack sizes for one order)</span>' + (st.lines || []).map((x, k) => '<div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:6px"><label style="flex:1 1 140px">Part #<input class="field wo-lp" value="' + esc(x.pn) + '" autocomplete="off"></label><label style="flex:2 1 200px">Description<input class="field wo-ln" value="' + esc(x.name) + '" autocomplete="off"></label><label style="flex:0 0 100px">Qty<input class="field wo-lq" type="number" inputmode="numeric" min="1" value="' + esc(x.qty) + '"></label><button class="btn sm" data-a="woLineDel" data-k="' + k + '">✕</button></div>').join('') + '<div class="row" style="margin-top:6px"><button class="btn sm" data-a="woLineAdd">＋ Add another part</button></div></div>' +
@@ -5854,9 +5907,13 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     if (d.lfloor) { ui.lfloor = d.lfloor; return render(); }
     if (d.master) { $('#results').hidden = true; return openModal({ type: 'master', rid: d.master }); }
     if (d.a === 'woPdm') { const pn = (($('#wo-dpn') || {}).value || '').trim(); if (!pn) return toast('Type the part number.', 'bad'); if (ui.wo) { ui.wo.dpn = pn; } return void woPullDrawing(pn); }
+    if (d.a === 'woAgain') { if (!ui.wo) woBlank(); keepForm(); woFill(ui.wo, d.pn, d.d || ''); return render(); }
+    if (d.a === 'woFresh') { keepForm(); Object.assign(ui.wo, { from: '', photos: [], steps: [{ st: ui.wo.floor, text: '' }, { st: ui.wo.floor, text: '' }, { st: 'qc', text: 'Inspect and count' }] }); return render(); }
+    if (d.a === 'woFrom') { keepForm(); const q = ui.wo.qty, du = ui.wo.due; woFill(ui.wo, ui.wo.pn, '', d.rid); Object.assign(ui.wo, { qty: q, due: du }); return render(); }
+    if (d.a === 'woAgainAll') { ui.woAll = !ui.woAll; return render(); }
     if (/^wo(Start|Add|Del|Cancel|Issue|LineAdd|LineDel)$/.test(d.a || '')) {
       const woRead = () => { const st = ui.wo; if (!st || !$('#wo-pn')) return; st.pn = $('#wo-pn').value; st.name = $('#wo-name').value; st.qty = $('#wo-qty').value; st.due = $('#wo-due').value; st.cust = $('#wo-cust').value; st.floor = $('#wo-floor').value; st.so = $('#wo-so').value; st.mat = $('#wo-mat').value; const S = [...document.querySelectorAll('.wo-st')], X = [...document.querySelectorAll('.wo-tx')]; st.steps = S.map((e, k) => ({ st: e.value, text: X[k].value })); const LP = [...document.querySelectorAll('.wo-lp')], LN = [...document.querySelectorAll('.wo-ln')], LQ = [...document.querySelectorAll('.wo-lq')]; st.lines = LP.map((e, k) => ({ pn: e.value, name: LN[k].value, qty: LQ[k].value })); };
-      if (d.a === 'woStart') { ui.keep = {}; ui.wo = { pn: '', name: '', qty: '', due: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), cust: '', floor: 'metal', so: '', mat: '', steps: [{ st: 'metal', text: '' }, { st: 'metal', text: '' }, { st: 'qc', text: 'Inspect and count' }] }; return render(); }
+      if (d.a === 'woStart') { woBlank(); return render(); }
       if (d.a === 'woCancel') { ui.wo = null; ui.keep = {}; return render(); }
       woRead();
       if (d.a === 'woAdd') { ui.wo.steps.push({ st: ui.wo.steps.length ? ui.wo.steps[ui.wo.steps.length - 1].st : 'metal', text: '' }); return render(); }
@@ -5872,7 +5929,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
       if (more.some((x) => !(x.qty > 0))) return toast('Enter the quantity for each extra part.', 'bad');
       const lines = more.length ? [{ pn: String(st.pn).trim(), name: String(st.name).trim(), qty: Math.floor(Number(st.qty) || 0) }].concat(more) : null;
       if (lines && !(lines[0].qty > 0)) return toast('Enter the quantity for ' + lines[0].pn + '.', 'bad');
-      const rid = 'WO:' + so, rt = { id: rid, wo: true, master: false, floor: st.floor, lines, pn: String(st.pn).trim(), wpn: lines ? lines.map((x) => x.pn).join(' / ') : String(st.pn).trim(), name: lines ? lines.map((x) => x.pn + (x.name ? ' ' + x.name : '') + ' ×' + x.qty).join(' + ') : String(st.name).trim() || 'Work order', kind: 'WORK ORDER', form: 'Work order · no master traveler', fa: false, travRev: 'WO', travDate: new Date().toLocaleDateString('en-US'), dwgRev: st.dwgRev || '—', customer: String(st.cust).trim() || 'N/A', material: String(st.mat).trim(), risk: '', moveTo: 'stage', file: '', extra: [], dw: '', docs: [], by: ui.user.id, at: Date.now(),
+      const rid = 'WO:' + so, rt = { id: rid, wo: true, master: false, floor: st.floor, lines, pn: String(st.pn).trim(), wpn: lines ? lines.map((x) => x.pn).join(' / ') : String(st.pn).trim(), name: lines ? lines.map((x) => x.pn + (x.name ? ' ' + x.name : '') + ' ×' + x.qty).join(' + ') : String(st.name).trim() || 'Work order', kind: 'WORK ORDER', form: st.from ? 'Work order · steps from WO ' + st.fromNo + ' (last run)' : 'Work order · no master traveler', from: st.from || '', fa: false, travRev: 'WO', travDate: new Date().toLocaleDateString('en-US'), dwgRev: st.dwgRev || '—', customer: String(st.cust).trim() || 'N/A', material: String(st.mat).trim(), risk: '', moveTo: 'stage', file: '', extra: [], dw: '', docs: [], by: ui.user.id, at: Date.now(),
         ops: steps.map((x, k) => ({ n: String((k + 1) * 10).padStart(3, '0'), station: x.st, mach: [W.station(x.st).name], text: String(x.text).trim() })) };
       // CNC work orders start with ONE setup step (Ben, Dec 14): the first step if it is a setup, otherwise a setup step is added. Molds and fixtures (FX) are one-offs and stay as written.
       if (st.floor === 'cnc' && !/^FX/i.test(rt.pn) && !/\bMOLD\b|\bFIXTURE\b/i.test(rt.name)) { const o0 = rt.ops[0];
@@ -5880,7 +5937,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
         else rt.ops.unshift({ n: '005', station: 'cnc', mach: [W.station('cnc').name], setup: true, text: 'SETUP: PULL THE PRINT FOR ' + rt.pn.toUpperCase() + ' AND THE MATERIAL. SET UP THE MACHINES (TOOLS, PROGRAMS, JAWS / COLLETS) FOR THIS JOB. NO PARTS ARE RUN ON THIS STEP — THE FIRST ARTICLE IS MADE ON THE FIRST RUN STEP.' }); }
       try { W.ROUTINGS.push(rt); const j = W.newJob({ rid, so, qty: lines ? lines.reduce((a, x) => a + x.qty, 0) : st.qty, due: st.due, pri: 50 }, { u: ui.user, at: Date.now() }); j.floor = st.floor; if (lines) j.lines = lines; if (st.dw) run2note(j, st.dw);
         if (store.mode === 'shared') store.db.doc('routings/' + rid.replace(/[^A-Za-z0-9_-]/g, '-')).set(W.clone(rt)).catch(() => toast('Could not save the work order steps. Check the connection.', 'bad'));
-        save(j); const PB = st.dwBlobs || (st.dwBlob ? [st.dwBlob] : []), LN = (lines || []).map((x) => x.pn); ui.wo = null; ui.keep = {}; openJob(j.id); toast('Work order ' + so + ' issued');
+        save(j); carryPhotos(j, { carry: st.photos, from: st.from, fromNo: st.fromNo }); const PB = st.dwBlobs || (st.dwBlob ? [st.dwBlob] : []), LN = (lines || []).map((x) => x.pn); ui.wo = null; ui.keep = {}; openJob(j.id); toast('Work order ' + so + ' issued');
         if (PB.length && window.WT_SB) (async () => { for (let k = 0; k < PB.length; k++) { const pth = 'photos/wo/' + so + '-' + (k + 1) + '-' + Date.now().toString(36) + '.jpg'; const u = await window.WT_SB.storage.from('files').upload(pth, PB[k], { contentType: 'image/jpeg' }); if (u.error) { toast('Photo not saved on the work order: ' + u.error.message, 'bad'); continue; } run(j.id, 'jobNote', { text: 'Drawing / part photo' + (LN[k] ? ' — ' + LN[k] : '') + ' (this work order was written from it)', photo: pth }); } })(); }
       catch (e) { W.ROUTINGS.splice(W.ROUTINGS.indexOf(rt), 1); if (e.user) return toast(e.message, 'bad'); throw e; }
       return;
@@ -6229,7 +6286,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
           for (let k = 0; k < si; k++) { j.ops[k].st = 'done'; j.ops[k].paper = true; j.ops[k].qtyIn = 0; }
           j.ops.forEach((o, k) => { if (k > si) { o.st = 'pending'; o.qtyIn = 0; } }); j.ops[si].st = 'ready'; j.ops[si].qtyIn = qn;
           j.rel.at = ts(r.i) || j.rel.at; j.floor = d.floor; j.log.push({ at: Date.now(), by: ui.user.id, a: 'Went live from paper', d: 'Traveler #' + r.t + ' from the ' + d.floor + ' log, using ' + (rt.file || rt.id) + '. Starts at op ' + j.ops[si].n + ' with ' + qn + ' pcs' + (si ? '; ops before it were done on paper and are not signed here.' : '.') });
-          const mine = m && m.mine; save(j); closeModal(); openJob(j.id); if (mine) setTimeout(() => assignJob(j, ui.user.id, j.ops[si].station), 300); toast('Traveler #' + r.t + ' is live' + (mine ? ' · assigned to you' : '')); }
+          const mine = m && m.mine; save(j); carryPhotos(j, rt); closeModal(); openJob(j.id); if (mine) setTimeout(() => assignJob(j, ui.user.id, j.ops[si].station), 300); toast('Traveler #' + r.t + ' is live' + (mine ? ' · assigned to you' : '')); }
         catch (err) { if (err.user) toast(err.message, 'bad'); else throw err; } return;
       }
       if (d.a === 'assyY' || d.a === 'assyN') { ui.relAssy = d.a === 'assyY'; const w = $('#rel-assy-w'); if (w) w.hidden = !ui.relAssy; document.querySelectorAll('[data-a="assyY"],[data-a="assyN"]').forEach((b) => b.classList.toggle('sel', (b.dataset.a === 'assyY') === ui.relAssy)); return; }
@@ -6288,6 +6345,10 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
   const keepIt = (t) => { if (t && t.id && KEEP.test(t.id) && t.id !== 'rel-find' && t.type !== 'file') { (ui.keep = ui.keep || {})[t.id] = t.type === 'checkbox' ? t.checked : t.value; } if (t && t.closest && t.closest('#main') && (t.classList.contains('wo-st') || t.classList.contains('wo-tx') || /^wo-/.test(t.id || ''))) keepForm(); };
   document.addEventListener('change', (e) => { const t = e.target; if (t && t.id === 'pj-photo' && t.files && t.files[0]) { camClose(); if (!need()) return; pjPhoto(t.files[0]); t.value = ''; return; } if (t && t.id === 'pm-photo' && t.files && t.files[0]) { camClose(); if (!need()) return; pmPhoto(t.files[0]); t.value = ''; } });
   document.addEventListener('change', (e) => keepIt(e.target), true);
+  // Work order form: typing a part number that was run before fills the rest in (Ben, Dec 17)
+  document.addEventListener('change', (e) => { const t = e.target; if (!t || t.id !== 'wo-pn' || !ui.wo || ui.wo.from) return; const pn = String(t.value || '').trim(); if (pn.length < 3) return;
+    keepForm(); const blank = !ui.wo.steps.some((x) => String(x.text).trim() && x.text !== 'Inspect and count'); if (!blank) return;
+    if (window.WTR && WTR.lastRun(pn, W.ROUTINGS, jobs())) { woFill(ui.wo, pn, ''); render(); toast(pn + ' filled in from the last run — type quantity and due date'); } });
   document.addEventListener('input', (e) => {
     ui.touched = Date.now(); const t = e.target, m = ui.modal; keepIt(t);
     if (t.id === 'q') return search(t.value);
