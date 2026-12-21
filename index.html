@@ -943,7 +943,7 @@ window.WT_REPORT=rep;})();</script>
     if (job.st === 'complete') return; const li = job.ops.length - 1, last = job.ops[li];
     if (last.good == null || unmoved(job, li) !== 0) return;
     const recvd = job.lots.filter((l) => l.from === li && l.st === 'received').reduce((s, l) => s + l.qty, 0);
-    if (recvd >= last.good) { job.st = 'complete'; job.doneAt = ctx.at; log(job, ctx, 'Job complete', last.good + ' good pcs'); }
+    if (recvd >= last.good || (last.setupOnly && last.st === 'done')) { job.st = 'complete'; // a setup-only last step has no parts to hand off (Joseph, 1334, Dec 21) job.doneAt = ctx.at; log(job, ctx, 'Job complete', last.good + ' good pcs'); }
   }
   const midTarget = (op) => Math.ceil(op.qtyIn / 2);
   const totalScrap = (job) => job.ops.reduce((s, o) => s + (o.scrap || 0), 0);
@@ -1673,7 +1673,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-21 13:35';
+  const APP_BUILD = '2026-12-21 13:45';
   window.WT_BUILD = APP_BUILD; window.WT_UI = ui;
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
