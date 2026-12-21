@@ -943,7 +943,7 @@ window.WT_REPORT=rep;})();</script>
     if (job.st === 'complete') return; const li = job.ops.length - 1, last = job.ops[li];
     if (last.good == null || unmoved(job, li) !== 0) return;
     const recvd = job.lots.filter((l) => l.from === li && l.st === 'received').reduce((s, l) => s + l.qty, 0);
-    if (recvd >= last.good || (last.setupOnly && last.st === 'done')) { job.st = 'complete'; // a setup-only last step has no parts to hand off (Joseph, 1334, Dec 21) job.doneAt = ctx.at; log(job, ctx, 'Job complete', last.good + ' good pcs'); }
+    if (recvd >= last.good || (last.setupOnly && last.st === 'done')) { /* a setup-only last step has no parts to hand off (Joseph, 1334, Dec 21) */ job.st = 'complete'; job.doneAt = ctx.at; log(job, ctx, 'Job complete', last.good + ' good pcs'); }
   }
   const midTarget = (op) => Math.ceil(op.qtyIn / 2);
   const totalScrap = (job) => job.ops.reduce((s, o) => s + (o.scrap || 0), 0);
