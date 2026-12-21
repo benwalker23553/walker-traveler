@@ -1058,6 +1058,7 @@ window.WT_REPORT=rep;})();</script>
     if (!p.so || !String(p.so).trim()) fail('Enter the S.O. number.');
     if (!ctx.adopt && !canDispose(ctx.u)) fail('Only a manager, supervisor or quality can issue a traveler.');
     const so = String(p.so).trim();
+    if (root.WT && typeof root.WT.taken === 'function' && root.WT.taken('so-' + so)) fail('Traveler # ' + so + ' is already used by another traveler. Pick the next number.');
     const job = {
       id: 'so-' + so.replace(/[^A-Za-z0-9_-]/g, '-'), so, rid: r.id, pn: r.pn, name: r.name, qty, due: p.due || '', pri: Number(p.pri) || 99, rush: !!p.rush,
       st: 'open', sample: !!p.sample, blocked: null, parent: p.parent || '', needs: p.needs || [],
@@ -1459,7 +1460,7 @@ window.WT_REPORT=rep;})();</script>
       }
       case 'addStep': {
         // Floor-built travelers: the people doing the work add each step as they go
-        if (!ctx.u) fail('Sign in first.'); const r = routing(job.rid); if (!r || !r.learned) fail('Only floor-built travelers get steps added here. Use ✎ Change this step on a master traveler.');
+        if (!ctx.u) fail('Sign in first.'); const r = routing(job.rid); if (!r || !(r.learned || r.wo)) fail('Only floor-built and work-order travelers get steps added here. Use ✎ Change this step on a master traveler.');
         if (!STATIONS.some((x) => x.id === p.station) || !p.text) fail('Pick the area and what is done.');
         const last = job.ops[job.ops.length - 1], n = String((Math.floor(Number(last ? last.n : 0) / 10) + 1) * 10).padStart(3, '0');
         const prevDone = !last || last.st === 'done' || last.st === 'closed';
@@ -1467,6 +1468,17 @@ window.WT_REPORT=rep;})();</script>
         if (job.st === 'complete') { job.st = 'open'; job.doneAt = null; }
         if (last && last.st === 'closed') last.st = 'done';
         log(job, ctx, 'Work order edited', 'Step added on the floor · op ' + n + ' · ' + station(p.station).name + ' · ' + String(p.text).slice(0, 140)); p.n = n; break;
+      }
+      case 'dropStep': {
+        // Work-order / stack travelers (Joseph, Dec 21): take out a step nobody has started. Its parts go on to the next step.
+        const r = routing(job.rid); if (!r || !(r.learned || r.wo)) fail('Only work-order travelers can have steps taken out here. On a master traveler use ✎ Change this step.');
+        op = job.ops[i]; if (!op) fail('Pick a step.'); if (!ctx.u) fail('Sign in first.');
+        if ((op.seg || []).length || op.good != null || ['pending', 'ready'].indexOf(op.st) < 0) fail('Work already started on op ' + op.n + ', so it stays.');
+        if (job.ops.filter((o) => ['skipped', 'closed'].indexOf(o.st) < 0 || o === op).length <= 1) fail('A traveler needs at least one step.');
+        const nx = job.ops.slice(i + 1).find((o) => o.st === 'pending');
+        if (op.st === 'ready' && nx) { nx.st = 'ready'; nx.qtyIn = op.qtyIn; }
+        op.st = 'skipped'; op.qtyIn = 0; op.shortReason = 'Taken out by ' + ctx.u.id;
+        log(job, ctx, 'Step taken out', 'Op ' + op.n + (p.reason ? ' · ' + String(p.reason).trim() : '')); break;
       }
       case 'runMore': {
         // Go back to a step that was finished short (e.g. made 20 of 100 and moved on) and keep running it. No new setup or first article.
@@ -1636,6 +1648,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
 (function () {
   'use strict';
   const W = window.WT;
+  W.taken = (id) => !!(store.jobs && store.jobs[id]); // newJob never overwrites a traveler that already exists
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage unavailable */ } } };
@@ -1660,7 +1673,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-17 09:25';
+  const APP_BUILD = '2026-12-21 13:35';
   window.WT_BUILD = APP_BUILD; window.WT_UI = ui;
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
@@ -4088,11 +4101,12 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     const mat = ((store.cncMat || []).find((x) => /stack/i.test(String(x.used || '')) && String(x.used || '').toUpperCase().split(/[\s/,]+/).some((w) => w.length > 3 && size.toUpperCase().indexOf(w) >= 0)) || {}).mat || '';
     const T = (t) => ({ station: 'cnc', mach: ['CNC'], text: t });
     const steps = [
-      Object.assign(T('SETUP: PULL THE STACK SIZE CHART AND MATERIAL. SET THE COLD SAW STOP TO LENGTH AND SET UP THE LATHE (TOOLS, PROGRAM, JAWS) FOR ' + size.toUpperCase() + '. NO PARTS ARE RUN ON THIS STEP.'), { setup: true }),
-      T('CUT ALUMINUM TUBE TO LENGTH ON THE COLD SAW FOR: ' + size.toUpperCase() + (mat ? '. MATERIAL: ' + mat.toUpperCase() : '. MATERIAL: ALUMINUM TUBE PER CNC MATERIAL LIST') + '. CUT ONE PIECE, DEBURR AND GET FIRST ARTICLE APPROVAL.'),
-      T('MACHINE STACK ON THE LATHE TO THE SIZE ON THIS TRAVELER (' + size.toUpperCase() + '). FACE BOTH ENDS AND MACHINE THE END THAT PLUGS INTO THE FILTER RUBBER INLET. PER WALKER FILTER STACK STANDARDS: 2 BARBS ON THE FILTER END — FROM THE END: .125” RAMP RISING .037” TO A SHARP STEP (R.007” TIP), .063” FLAT, THEN THE SECOND .125” RAMP AND STEP; NO CHAMFER ON THE BARBED END; .040” x 45° CHAMFER O.D. AND BREAK EDGE I.D. ON THE OTHER END; HEAT-SINK FINS ONLY ON STACKS 3” AND LONGER (.065” FIN, .090” GAP, .095” DEEP, START .750” FROM END, ADD 1 FIN PER EVERY 1/2” OF LENGTH). TEST FIT THE FIRST PIECE IN THE FILTER INLET AND TAKE IT TO Q.A.'),
-      T('DEBURR BOTH ENDS. NO BURRS OR SHARP EDGES.'),
-      T('WASH PARTS IN ULTRASONIC CLEANER AND DRY.'),
+      // Joseph's own stack process (traveler 1336, Dec 21) — no cold saw: bar stock on the ST30 lathe, op 1 then op 2 boring in the SR11 jaws
+      Object.assign(T('SETUP: LOAD JAWS ON THE ST30 LATHE TO HOLD THE STACK MATERIAL' + (mat ? ' (' + mat.toUpperCase() + ')' : '') + '. PUT MATERIAL IN THE MACHINE WITH ENOUGH STICK OUT FROM THE JAWS FOR THE PART LENGTH. LOAD THE PROGRAM FOR ' + size.toUpperCase() + ' AND THE TOOLS FOR IT ON THE TURRET. FACE MATERIAL AND TOUCH OFF TOOLS. NO PARTS ARE RUN ON THIS STEP.'), { setup: true }),
+      T('OP 1: RUN FIRST ARTICLE AND CHECK DIMENSIONS AGAINST THE DRAWING. CHECK THAT THE OP 2 FIXTURE FITS INTO THE I.D. IF THE PART IS GOOD TAKE IT TO INSPECTION FOR THE FIRST ARTICLE SIGNATURE, THEN RUN THE BATCH. CHECK THE FIXTURE AGAINST EVERY PART. WALKER STACK STANDARD: 2 BARBS ON THE FILTER END — FROM THE END: .125” RAMP RISING .037” TO A SHARP STEP (R.007” TIP), .063” FLAT, THEN THE SECOND .125” RAMP AND STEP; NO CHAMFER ON THE BARBED END; .040” x 45° CHAMFER O.D. AND BREAK EDGE I.D. ON THE OTHER END; HEAT-SINK FINS ONLY ON STACKS 3” AND LONGER (.065” FIN, .090” GAP, .095” DEEP, START .750” FROM END, ADD 1 FIN PER EVERY 1/2” OF LENGTH).'),
+      T('OP 2: LOAD THE OP 2 JAWS (SR11 OP 2 FOR SR11 STACKS) TO HOLD THE PART. TOUCH OFF THE BORING BAR AND MAKE SURE THE OFFSET MATCHES THE PROGRAM. RUN THE PROGRAM TO COMPLETE THE BORING AND THE PART. GET FIRST ARTICLE APPROVAL AND RUN THE BATCH.'),
+      T('DEBURR SHARP END. NO BURRS OR SHARP EDGES.'),
+      { station: 'wash', mach: ['Wash'], text: 'WASH PARTS IN ULTRASONIC CLEANER, DRY AND RETURN TO CNC DEPT.' },
       T('BOX OR BAG PARTS, LABEL WITH STACK SIZE, FILTER PART NUMBER ' + String(r.pn || '').toUpperCase() + ' AND QUANTITY. SEND TO FINAL ASSEMBLY / PACKING OR CNC INVENTORY.')];
     rt = { id: rid, wo: true, stack: true, master: false, floor: 'cnc', pn: String(r.pn || '').trim(), wpn: String(r.pn || '').trim(), name: size || 'Machined stack', kind: 'MACHINED STACK',
       form: 'Machined stack · CNC' + (ref ? ' · filter drawing for reference' : ''), fa: false, travRev: 'STACK', travDate: new Date().toLocaleDateString('en-US'), dwgRev: '—', customer: 'N/A', material: mat, risk: '', moveTo: 'stage',
@@ -4617,6 +4631,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
       (ls2.how === 'redline' ? '<p class="small"><b>Changed by ' + esc(ls2.x.id) + (ls2.x.qaBy ? ' · signed ' + esc(nm(ls2.x.qaBy)) + ' + ' + esc(nm(ls2.x.okBy)) : '') + '</b> · ' + esc(ls2.x.reason) + ' · approved by ' + esc(nm(ls2.x.okBy)) + ' ' + esc(fTime(ls2.x.okAt)) + '. Was: <span class="notr">' + esc(o.text) + '</span></p>' : '');
     rlPending().filter((x) => x.rid === j.rid && x.n === op.n).forEach((x) => { h += rlCard(x); });
     if (ui.user && W.isApprover(ui.user)) h += '<button class="btn sm" data-m="editStep" data-job="' + esc(j.id) + '" data-i="' + i + '" style="align-self:flex-start">✎ Edit this step for this job</button>';
+    { const rw = W.routing(j.rid); if (ui.user && rw && rw.wo && !rw.learned && j.st !== 'complete') h += '<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-m="addStep" data-job="' + esc(j.id) + '">＋ Add a step at the end</button>' + (!(op.seg || []).length && op.good == null && ['pending', 'ready'].indexOf(op.st) >= 0 ? '<button class="btn sm" data-a="dropStep" data-job="' + esc(j.id) + '" data-i="' + i + '">🗑 Take this step out</button>' : '') + '</div>'; }
     if (o.warn) h += '<div class="banner warn"><div><b>' + esc(o.warn) + '</b></div></div>';
     if (o.insp) h += '<p><b>Operator check:</b> ' + esc(o.insp) + '</p>';
     h += fixtureBlock(j, r, o);
@@ -4769,9 +4784,11 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     } catch (e) { toast('Could not read the log: ' + (e.message || e), 'bad'); }
   }
   function nextNo(floor) {
-    let mx = 0; (store.logs[floor] || []).forEach((r) => { const n = Number(r.t); if (n > mx) mx = n; });
-    jobs().forEach((j) => { if (!/^\d+$/.test(j.so)) return; const f = j.floor || W.sideOf(j.ops[j.ops.length - 1].station); if (f === floor && Number(j.so) > mx) mx = Number(j.so); });
-    return mx ? String(mx + 1) : '';
+    const okN = (n) => floor !== 'cnc' || (n >= 1000 && n < 10000); // CNC log Sheet2 series; Sheet1 work orders (<1000) and metal numbers (16xxx) never count (Joseph, Dec 21)
+    let mx = 0; (store.logs[floor] || []).forEach((r) => { const n = Number(r.t); if (okN(n) && n > mx) mx = n; });
+    jobs().forEach((j) => { if (!/^\d+$/.test(j.so)) return; const f = j.floor || W.sideOf(j.ops[j.ops.length - 1].station); if (f === floor && okN(Number(j.so)) && Number(j.so) > mx) mx = Number(j.so); });
+    if (!mx) return ''; let n = mx + 1; while (store.jobs['so-' + n]) n++; // never reuse a number a live traveler already has (16330, Dec 21)
+    return String(n);
   }
   // Marty / quality land on final assembly by default; everyone else on production
   function relKind() { return ui.relKind || (ui.user && ui.user.role !== 'manager' && /quality/i.test(ui.user.area || '') ? 'final' : 'prod'); }
@@ -6266,6 +6283,8 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
         const rt = W.routing(j.rid), master = !!(rt && rt.ops && rt.ops.length);
         if (!run(d.job, 'reorder', { order: ord, master })) return render();
         if (master) saveOpOrder(rt, ord); ui.opI = k; toast('Op ' + mvN + ' moved ahead — the parts are here now. New travelers for ' + j.pn + ' use this order.'); return render(); }
+      if (d.a === 'dropStep') { if (!ui.user) return openModal({ type: 'login', who: null, pin: '' }); const j = store.jobs[d.job], o = j && j.ops[Number(d.i)]; if (!o) return;
+        if (!confirm('Take op ' + o.n + ' out of traveler #' + j.so + '?')) return; if (run(d.job, 'dropStep', { i: Number(d.i) })) toast('Op ' + o.n + ' taken out'); return render(); }
       if (d.a === 'stkMake') { if (!ui.user) return openModal({ type: 'login' }); const [so, ln] = String(d.v).split('|'), x = stackLines().find((y) => String(y.so) === so && String(y.line) === ln); if (!x) return toast('That order line already has a traveler.', 'bad');
         const t = nextNo('cnc') || String(Date.now()).slice(-5), rt = stackRouting({ t, pn: x.pn, d: x.d, q: x.q });
         if (store.mode === 'shared') store.db.doc('routings/' + rt.id.replace(/[^A-Za-z0-9_-]/g, '-')).set(W.clone(rt)).catch(() => toast('Could not save the stack steps. Check the connection.', 'bad'));
