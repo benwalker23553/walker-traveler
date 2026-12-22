@@ -1024,6 +1024,9 @@ window.WT_REPORT=rep;})();</script>
   const CNC_POST = /\bTUMBLE|\bDEBURR|\bWASH|\bCLEAN|\bULTRASONIC|\bINSPECT|\bCOUNT\b|\bBOX\b|\bBAG\b|\bLABEL|\bINVENTOR|\bPUT\b[\s\S]{0,30}\bAWAY\b|\bSTORE\b|\bSTOCK\b|\bSHELF|\bDELIVER|\bGIVE\b|\bSEND\b[\s\S]{0,20}\bTO\b|\bPLACE\b[\s\S]{0,40}\b(IN|ON)\b/i;
   const CNC_PROD = /\bRUN\b|\bCUT\b|\bDRILL|\bMAKE\b(?!\s+SURE)|\bBORE\b|\bTURN\b|\bMACHINE\s+(STACK|PART|THE\s+PART)|\bMILL\b|\bTAP\b|\bTHREAD|\bFACE\b|\bSET\s*-?\s*UP\b/i;
   function noBatchStep(job, i) { const op = job.ops[i]; if (!op || i === 0) return false; const r = routing(job.rid);
+    // Engrave / stamp the batch or serial number: no setup, no first article — Start, mark the parts, Done (Luis Herrera, 16219 / 16220, Dec 22)
+    { const ro = r && r.ops ? (r.ops.find((q) => q.n === op.n) || null) : null, tx = String((ro && ro.text) || op.text || '');
+      if (/^\W*(ENGRAVE|STAMP|LASER\s*(MARK|ETCH)|ETCH|MARK)\b/i.test(tx) && !/\b(DRILL|WELD|CUT|BEND|PUNCH|MACHIN|TURN|MILL|ROLL|SAW|TAP)\w*/i.test(tx)) return true; }
     const cnc = op.station === 'cnc' || (r && (r.series === 'cnc' || /^(WO|STK|CWO):|^M:CNC/.test(String(job.rid || '')))) || job.floor === 'cnc'; if (!cnc) return false;
     const txt = (k) => { const o = job.ops[k], x = r && r.ops ? (r.ops.find((q) => q.n === (o && o.n)) || r.ops[k]) : null; return String((x && x.text) || (o && o.text) || ''); };
     const t = txt(i); if (!CNC_POST1.test(t) && (!CNC_POST.test(t) || CNC_PROD.test(t))) return false;
@@ -1491,6 +1494,7 @@ window.WT_REPORT=rep;})();</script>
       }
       case 'reorder': {
         if (!ctx.u) fail('Sign in first.');
+        { const rr = routing(job.rid); if (!isApprover(ctx.u) && !(rr && (rr.wo || rr.learned || rr.stack)) && job.floor !== 'cnc') fail('Only a supervisor can change the step order on a master traveler. Call your supervisor.'); } // operators moved engrave / weld steps to the end and froze travelers (16219, 16221 — Ben, Dec 22)
         const old = job.ops, ns = old.map((o) => String(o.n)), ord = (p.order || []).map(String);
         if (new Set(ns).size !== ns.length) fail('This traveler has two steps with the same op number, so the steps cannot be moved.');
         if (ord.length !== ns.length || ord.some((n) => ns.indexOf(n) < 0) || new Set(ord).size !== ord.length) fail('Step list changed. Close the traveler and try again.');
@@ -1673,7 +1677,7 @@ const PM_SEED = {"tasks":[{"id":"t01","g":"DAILY PM — Pumps & Urethane Dispens
     else restoreMine();
   }
   // Version stamp + auto-update: tablets check for a newer app every 3 minutes and reload themselves when nobody is mid-task (signed-in person and screen kept)
-  const APP_BUILD = '2026-12-21 14:10';
+  const APP_BUILD = '2026-12-22 08:25';
   window.WT_BUILD = APP_BUILD; window.WT_UI = ui;
   function goFresh() { try { sessionStorage.setItem('wt-resume', JSON.stringify({ id: ui.user ? ui.user.id : null, at: Date.now(), view: ui.view })); } catch (e) { /* ok */ } const jid = ui.view === 'job' && ui.jobId ? ui.jobId : ''; location.replace(location.pathname + '?v=' + Date.now().toString(36) + (jid ? '&job=' + encodeURIComponent(jid) : '')); }
   let newBuild = '';
