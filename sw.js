@@ -1,6 +1,6 @@
 // Keeps the app opening when Wi-Fi drops. Always tries the network first, so updates arrive as soon as they are published.
-const SHELL = 'wt-shell-v9';
-self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(SHELL).then((c) => c.addAll(['./', 'index.html', 'supa.js', 'queue.js', 'repeat.js', 'count_items.js', 'countplan.js', 'manifest.json', 'icon.png', 'tv.html', 'lib/supabase-2.45.4.js', 'lib/591.supabase.js', 'lib/qrcode-1.0.0.min.js', 'lib/JsBarcode-3.11.6.all.min.js']).catch(() => {}))); });
+const SHELL = 'wt-shell-v10';
+self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(SHELL).then((c) => c.addAll(['./', 'index.html', 'supa.js', 'queue.js', 'repeat.js', 'cncplan.js', 'count_items.js', 'countplan.js', 'manifest.json', 'icon.png', 'tv.html', 'lib/supabase-2.45.4.js', 'lib/591.supabase.js', 'lib/qrcode-1.0.0.min.js', 'lib/JsBarcode-3.11.6.all.min.js']).catch(() => {}))); });
 self.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
